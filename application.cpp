@@ -574,7 +574,7 @@ main() {
         },
         resource_write{
             .id = gbuffer_depth_stencil,
-            .usage = resource_usage::depth_stencil_writel,
+            .usage = resource_usage::depth_stencil_write,
         },
     };
     /**
@@ -585,7 +585,7 @@ main() {
      * - gbuffer_write_usage: how each write represents the different access to evaluate and perform pipeline barriers.
      * - callback: Arbitrary task for performing dynamic rendering recording/draw calls.
      * 
-     */*/
+     */
     render_graph.emplace_pass(
       "GBuffer",
       {},
