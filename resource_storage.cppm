@@ -151,6 +151,22 @@ public:
         return {};
     }
 
+    std::optional<vk::dyn::buffer> get_buffer(resource_id p_id) {
+        if(m_buffers.contains(p_id)) {
+            return m_buffers[p_id];
+        }
+
+        return std::nullopt;
+    }
+
+    std::optional<vk::sample_image> get_image(resource_id p_id) {
+        if(m_images.contains(p_id)) {
+            return m_images[p_id];
+        }
+
+        return std::nullopt;
+    }
+
     [[nodiscard]] bool contains(std::string_view p_name) {
         return m_resource_table.contains(p_name);
     }
