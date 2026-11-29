@@ -70,6 +70,11 @@ struct renderpass_node {
     uint32_t indegree=0;
 };
 
+struct pass_barrier {
+    resource_id id;
+    resource_barrier barrier;
+};
+
 class frame_graph {
 public:
 
@@ -80,6 +85,9 @@ public:
         pass_description desc = {p_name, id, {p_reads.data(), p_reads.size()}, {p_writes.data(), p_writes.size()}};
 
         m_passes.emplace_back(desc);
+        for (const auto& write_desc : p_write_description) {
+            m_pass_write_usage[id][write_desc.id] = write_desc.usage;
+        }
         m_execute_commands.emplace(id, p_callback);
         return id;
     }
@@ -89,7 +97,9 @@ public:
     void compile() {
         std::println("Analyzing Dependencies!");
 
+        m_sorted_pass_indices.reserve(m_passes.size());
         m_execution_order.reserve(m_passes.size());
+
         std::vector<std::unordered_set<pass_id>> adjacency_list(m_passes.size());
         std::unordered_map<resource_id, pass_id> resource_producer;
         std::vector<uint32_t> indegrees(m_passes.size());
@@ -130,6 +140,7 @@ public:
 
             for(const auto& pass : m_passes) {
                 if(pass.id == current) {
+                    m_sorted_pass_indices.push_back(current);
                     m_execution_order.push_back(pass);
                     break;
                 }
@@ -145,59 +156,63 @@ public:
         if(m_execution_order.size() != m_passes.size()) {
             std::println("Render graph cycle detected!");
         }
+
+        // TODO: Add this here rather then explicitly being called.
+        // evaluate_barriers(p_storage);
     }
 
     void dependencies_synchronization(vk::command_buffer p_command, resource_storage& p_storage, const pass_description& p_pass) {
-        for(auto write : p_pass.writes) {
-            auto image_opt = p_storage.get_image(p_pass.name);
-
-            if(image_opt.has_value()) {
-                vk::v2::image_memory_barrier write_barrier = {
-                    .src_stage_mask  = vk::v2::pipeline_stage_flags::top_of_pipe,
-                    .src_access_mask = vk::v2::access_flags::memory_read_bit,
-                    .dst_stage_mask  = vk::v2::pipeline_stage_flags::color_attachment_output,
-                    .dst_access_mask = vk::v2::access_flags::color_attachment_write_bit,
-                    .old_layout      = vk::image_layout::undefined,
-                    .new_layout      = vk::image_layout::color_optimal,
-                    .subresource_range = {
-                        .aspect_mask = vk::image_aspect_flags::color_bit,
-                        .level_count = 1,
-                        .layer_count = 1,
-                    },
-                };
-
-                auto img = image_opt.value();
-
-                img.pipeline_barriers(p_command, std::views::single(write_barrier));
-            }
+        if(!m_prepass_barriers.contains(p_pass.id)) {
+            return;
         }
 
-        for(auto read : p_pass.reads) {
-            auto image_opt = p_storage.get_image(p_pass.name);
+        for (const auto& entry : m_prepass_barriers.at(p_pass.id)) {
+            enum vk::image_layout prev_layout = vk::image_layout::undefined;
 
-            if(image_opt.has_value()) {
-                auto old_layout = VK_IMAGE_LAYOUT_UNDEFINED;
-                auto new_layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-
-                auto img = image_opt.value();
-
-                vk::v2::image_memory_barrier read_barrier = {
-                    .src_stage_mask  = vk::v2::pipeline_stage_flags::color_attachment_output,
-                    .src_access_mask = vk::v2::access_flags::color_attachment_write_bit,
-                    .dst_stage_mask  = vk::v2::pipeline_stage_flags::transient_bit,
-                    .dst_access_mask = vk::v2::access_flags::transfer_read_bit,
-                    .old_layout      = vk::image_layout::color_optimal,
-                    .new_layout      = vk::image_layout::transfer_src_optimal,
-                    .subresource_range = {
-                        .aspect_mask = vk::image_aspect_flags::color_bit,
-                        .level_count = 1,
-                        .layer_count = 1,
-                    },
-                };
-                img.pipeline_barriers(p_command, std::views::single(read_barrier));
-
+            if (m_last_emitted_layouts.contains(entry.id)) {
+                prev_layout = m_last_emitted_layouts.at(entry.id);
             }
+            else {
+                prev_layout = p_storage.get_layout(entry.id);
+            }
+
+            if (prev_layout == entry.barrier.layout && !entry.barrier.is_write) {
+                continue;
+            }
+
+            vk::image_aspect_flags aspect_flags = vk::image_aspect_flags::color_bit;
+            if (entry.barrier.layout == vk::image_layout::depth_stencil_optimal ||
+                entry.barrier.layout == vk::image_layout::depth_stencil_read_only_optimal ||
+                prev_layout == vk::image_layout::depth_stencil_optimal ||
+                prev_layout == vk::image_layout::depth_stencil_read_only_optimal) {
+                aspect_flags = vk::image_aspect_flags::depth_bit |
+                            vk::image_aspect_flags::stencil_bit;
+            }
+
+            std::optional<vk::sample_image> image_opt = p_storage.get_image(entry.id);
+            if (!image_opt.has_value()) {
+                continue;
+            }
+
+            vk::v2::image_memory_barrier memory_barrier = {
+                .src_stage_mask  = vk::v2::pipeline_stage_flags::top_of_pipe,
+                .src_access_mask = vk::v2::access_flags{},
+                .dst_stage_mask  = entry.barrier.stage_flags,
+                .dst_access_mask = entry.barrier.access,
+                .old_layout      = prev_layout,
+                .new_layout      = entry.barrier.layout,
+                .subresource_range = {
+                    .aspect_mask = aspect_flags,
+                    .level_count = 1,
+                    .layer_count = 1,
+                },
+            };
+
+            auto img = image_opt.value();
+            img.pipeline_barriers(p_command, std::views::single(memory_barrier));
+            m_last_emitted_layouts[entry.id] = entry.barrier.layout;
         }
+
     }
 
     void execute(vk::command_buffer p_command, resource_storage& p_storage) {
@@ -222,13 +237,98 @@ public:
         std::println();
     }
 
-private:
     // Perform automated barriers calls and batching
-    void synchronize_barriers() {
+    void evaluate_barriers(resource_storage& p_storage) {
+
+        std::unordered_map<resource_id, resource_barrier> track_barriers;
+
+        auto seed_resource = [&](resource_id id){
+            if(track_barriers.contains(id)) {
+                return;
+            }
+
+            enum vk::image_layout layout = p_storage.get_layout(id);
+            track_barriers.emplace(id, make_initial_layout(layout));
+        };
+
+        for(const auto& pass : m_passes) {
+            for(const auto& read : pass.reads) {
+                seed_resource(read);
+            }
+
+            for(const auto& write : pass.writes) {
+                seed_resource(write);
+            }
+        }
+
+
+        auto emit_transition = [&](const pass_description& pass, resource_id id, resource_usage usage){
+            if(!track_barriers.contains(id)) {
+                return;
+            }
+
+            resource_barrier& curr_barrier = track_barriers[id];
+            const resource_barrier next_barrier = make_barrier(usage);
+
+            const bool layout_modified = (curr_barrier.layout != next_barrier.layout);
+            const bool hazard_occurrence = (curr_barrier.is_write or next_barrier.is_write);
+
+            if(!layout_modified and !hazard_occurrence) {
+                return;
+            }
+
+            // Equivalent to doing
+            m_prepass_barriers[pass.id].push_back({
+                .id = id,
+                .barrier = next_barrier,
+            });
+
+            curr_barrier = next_barrier;
+        };
+
+        for(uint32_t pass_idx : m_sorted_pass_indices) {
+            const auto& pass = m_passes[pass_idx];
+
+            for(const auto& read : pass.reads) {
+
+                emit_transition(pass, read, resource_usage::fragment_shader_sample);
+            }
+
+            for(const auto& write : pass.writes) {
+                resource_usage usage = resource_usage::color_attachment_write;
+                if (m_pass_write_usage.contains(pass.id) &&
+                    m_pass_write_usage.at(pass.id).contains(write)) {
+                    usage = m_pass_write_usage.at(pass.id).at(write);
+                }
+                emit_transition(pass, write, usage);
+            }
+        }
+
     }
 
 
 private:
+    [[nodiscard]] constexpr resource_barrier make_initial_layout(enum vk::image_layout p_layout) const {
+        using pipeline_stage_flags = vk::v2::pipeline_stage_flags;
+        using access_flags = vk::v2::access_flags;
+
+        switch(p_layout) {
+            case vk::image_layout::shader_read_only_optimal:
+                return {
+                    .layout = p_layout,
+                    .stage_flags = pipeline_stage_flags::fragment_shaders_bit,
+                    .access = access_flags::shader_read_bit,
+                    .is_write = false,
+                };
+            default:
+                return {
+                    .layout = p_layout,
+                    .stage_flags = pipeline_stage_flags::top_of_pipe,
+                    .is_write = false,
+                };
+        }
+    }
+
     [[nodiscard]] constexpr resource_barrier make_barrier(resource_usage p_usage) const noexcept {
         using pipeline_stage_flags = vk::v2::pipeline_stage_flags;
         using access_flags = vk::v2::access_flags;
@@ -261,8 +361,12 @@ private:
             case resource_usage::fragment_shader_sample:
                 // Shader samplers occur in the fragment stages
                 return {
-                    .layout= vk::image_layout::shader_read_only_optimal,
-                    .stage_flags = pipeline_stage_flags::transient_bit, // TODO: Change pipeline_stage_flags::blit_bit
+                    // .layout= vk::image_layout::shader_read_only_optimal,
+                    // .stage_flags = pipeline_stage_flags::transient_bit, // TODO: Change pipeline_stage_flags::blit_bit
+                    // .access = access_flags::shader_read_bit,
+                    // .is_write = false,
+                    .layout = vk::image_layout::shader_read_only_optimal,
+                    .stage_flags = pipeline_stage_flags::fragment_shaders_bit,
                     .access = access_flags::shader_read_bit,
                     .is_write = false,
                 };
@@ -280,7 +384,7 @@ private:
                     .layout = vk::image_layout::transfer_dst_optimal,
                     .stage_flags = pipeline_stage_flags::transient_bit, // TODO: Change pipeline_stage_flags::blit_bit
                     // .access = ..., // Undefined
-                    .is_write = false,
+                    .is_write = true,
                 };
             case resource_usage::present:
                 // Final layout required before presenting to the swapchain
@@ -288,7 +392,7 @@ private:
                     .layout = vk::image_layout::present_src_khr,
                     .stage_flags = pipeline_stage_flags::bottom_of_pipe,
                     // .access = ..., // Undefined
-                    .is_write = false,
+                    .is_write = true,
                 };
             default:
                 // Fallback to undefined/top-of-pipe flag
@@ -303,6 +407,14 @@ private:
     std::unordered_map<pass_id, std::function<void(vk::command_buffer, resource_storage&)>> m_execute_commands;
     std::vector<pass_description> m_passes;
     std::vector<pass_description> m_execution_order;
+
+    std::vector<uint32_t> m_sorted_pass_indices;
+    std::unordered_map<resource_id, resource_barrier> m_initial_barrier_states;
+    // std::unordered_map<pass_id, resource_barrier> m_prepass_barriers; // Storing pre-pass barriers
+    std::unordered_map<pass_id, std::vector<pass_barrier>> m_prepass_barriers;
+
+    std::unordered_map<pass_id, std::unordered_map<resource_id, resource_usage>> m_pass_write_usage;
+    std::unordered_map<resource_id, enum vk::image_layout> m_last_emitted_layouts;
 };
 
 };
