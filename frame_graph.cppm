@@ -58,7 +58,7 @@ struct resource_write {
 
 struct resource_barrier {
     enum vk::image_layout layout = vk::image_layout::undefined;
-    vk::v2::pipeline_stage_flags stage_flags;
+    vk::v2::pipeline_stage_flags stage_flags = vk::v2::pipeline_stage_flags::top_of_pipe;
     vk::v2::access_flags access;
     bool is_write = false;
 };
@@ -282,7 +282,7 @@ private:
                     // .access = ..., // Undefined
                     .is_write = false,
                 };
-            case resource_stage::present:
+            case resource_usage::present:
                 // Final layout required before presenting to the swapchain
                 return {
                     .layout = vk::image_layout::present_src_khr,
