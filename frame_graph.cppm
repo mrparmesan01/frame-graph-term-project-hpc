@@ -78,7 +78,17 @@ struct pass_barrier {
 class frame_graph {
 public:
 
-
+    /**
+     * @brief Creates a new pass node within the render graph and record the read, write, and resource write dependencies.
+     * 
+     * 
+     * @param p_name human-readable string identifier for debugging and lookup.
+     * @param p_reads represent incoming consumer inputs: resource the pass will read, which were produced by an earlier pass (or start with an initial layout) before the pass executes.
+     * @param p_writes defines outgoing edges (producer inputs): resources this pass modifies, establishing produer order for downstream readers.
+     * @param p_write_description describes the resource mapping for the writes that helps to specify parameters to evaluate target layout, pipeline stages and access flags to transition into.
+     * @param p_callback is called via `frame_graph::execute` which takes in the current command buffer and resource_storage.
+     * @return pass_id which is the assigned ID for every new pass created via the `emplace_pass` API.
+     */
     pass_id emplace_pass(std::string_view p_name, std::span<resource_id> p_reads, std::span<resource_id> p_writes, std::span<const resource_write> p_write_description, std::function<void(vk::command_buffer, resource_storage&)> p_callback) {
         pass_id id = m_current_pass_id++;
         m_name_to_id_table[p_name] = id;
@@ -93,7 +103,11 @@ public:
     }
 
 
-
+    /**
+     * 
+     * @brief Evaluates the pass dependencies and perform topological sorting based on read/write edges to build the execution order.
+     * 
+     */
     void compile() {
         std::println("Analyzing Dependencies!");
 
@@ -161,6 +175,14 @@ public:
         // evaluate_barriers(p_storage);
     }
 
+    /**
+     * @brief Records pre-pass image layout and barrier synchronization into the p_command (command buffer) for the specified render pass (via p_pass).
+     * 
+     * @param p_command is the recording command buffer receiving the pipeline barrier dependencies
+     * @param p_storage is the resource manager that contains the images and buffers used by the render graph
+     * @param p_pass is the specific pass, the pre-pass barriers are emitted to.
+     * 
+     */
     void dependencies_synchronization(vk::command_buffer p_command, resource_storage& p_storage, const pass_description& p_pass) {
         if(!m_prepass_barriers.contains(p_pass.id)) {
             return;
@@ -215,6 +237,12 @@ public:
 
     }
 
+    /**
+     * @brief Executes the execution order from the pass that have been topologically ordered during the `frame_graph::compile()` call and emitting the synchronization barriers before execution.
+     * 
+     * @param p_command is the current command buffer to perform execution on those pass's.
+     * @param p_storage is the resource storage for managing all GPU transient resources.
+     */
     void execute(vk::command_buffer p_command, resource_storage& p_storage) {
         for(const auto& pass : m_execution_order) {
 
@@ -237,7 +265,9 @@ public:
         std::println();
     }
 
-    // Perform automated barriers calls and batching
+    /**
+     * @brief Evaluates the image transitions and write hazards across a sorted pass and stores the pre-pass barriers.
+     */
     void evaluate_barriers(resource_storage& p_storage) {
 
         std::unordered_map<resource_id, resource_barrier> track_barriers;
@@ -410,7 +440,6 @@ private:
 
     std::vector<uint32_t> m_sorted_pass_indices;
     std::unordered_map<resource_id, resource_barrier> m_initial_barrier_states;
-    // std::unordered_map<pass_id, resource_barrier> m_prepass_barriers; // Storing pre-pass barriers
     std::unordered_map<pass_id, std::vector<pass_barrier>> m_prepass_barriers;
 
     std::unordered_map<pass_id, std::unordered_map<resource_id, resource_usage>> m_pass_write_usage;
