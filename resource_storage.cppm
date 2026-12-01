@@ -4,6 +4,7 @@ module;
 #include <string_view>
 #include <unordered_map>
 #include <map>
+#include <optional>
 
 export module resource_storage;
 
