@@ -1,6 +1,7 @@
 module;
 
 #include <string_view>
+#include <span>
 
 #ifndef STB_IMAGE_IMPLEMENTATION
 #define STB_IMAGE_IMPLEMENTATION
