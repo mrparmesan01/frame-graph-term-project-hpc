@@ -84,7 +84,7 @@ main() {
     std::expected<vk::physical_device, VkResult> res =
       api_instance.enumerate_physical_device(vk::physical_gpu::integrated);
 #else
-    std::expected<vk::physical_device, VKResult> res =
+    std::expected<vk::physical_device, VkResult> res =
       api_instance.enumerate_physical_device(vk::physical_gpu::discrete);
 #endif
 
