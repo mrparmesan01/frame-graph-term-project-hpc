@@ -637,6 +637,31 @@ main() {
             .usage = resource_usage::depth_stencil_write,
         },
     };
+
+
+    // Setting up point lights
+    // TODO: Move this to emplace_pass("lighing_pass", ...);
+    uint32_t index = 0;
+
+    scene_lighting scene_point_lights{};
+
+    flecs::query<point_light_ubo> all_point_lights = registry.query_builder<point_light_ubo>().build();
+    auto point_lights_size = all_point_lights.count();
+
+    all_point_lights.each([&index, &scene_point_lights, point_lights_size](flecs::entity p_entity, point_light_ubo& p_point_light){
+
+        // Dont add any more point lights since our max is 1000 point lights in a given scene
+        if(index >= point_lights_size) {
+            return;
+        }
+
+        const transform* t = p_entity.get<transform>();
+        p_point_light.position = glm::vec4(t->position, 1.f);
+
+        scene_point_lights.point_lights[index] = p_point_light;
+        index++;
+    });
+
     /**
      * @brief Declares GBuffer Pass
      * 
@@ -697,7 +722,7 @@ main() {
 
               all_meshes.each([&](flecs::entity p_entity) {
                   push_constant_data push = {
-                      .texture_index =
+                      .diffuse_index =
                         material_table[p_entity.name().c_str()].diffuse_idx,
                       .model_matrix_id =
                         model_storages.get_index(p_entity.name().c_str()),
@@ -744,22 +769,13 @@ main() {
                                                   gbuffer_depth_stencil };
     std::array<resource_id, 1> lighting_writes = { lighting_output_image };
 
-    // Setting up point lights
-    // std::array<point_light_ubo, 1000> point_lights;
-    uint32_t index = 0;
-
-    flecs::query<point_light_ubo> all_point_lights = registry.query_builder<point_light_ubo>().build();
-
-    all_point_lights.each([&index](flecs::entity, point_light_ubo&){
-
-    });
-
     render_graph.emplace_pass(
       "Lighting_pass",
       lighting_reads,
       lighting_writes,
       {},
-      [](vk::command_buffer p_command, resource_storage& p_storage) {});
+      [](vk::command_buffer p_command, resource_storage& p_storage) {
+      });
 
     vk::sample_image* swapchain_img = nullptr;
     vk::sample_image* swapchain_depth_img = nullptr;

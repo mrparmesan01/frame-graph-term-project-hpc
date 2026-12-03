@@ -33,7 +33,8 @@ layout(location = 3) in vec3 inNormals;
 layout(location = 0) out vec3 fragColor;
 layout(location = 1) out vec2 fragTexCoords;
 layout(location = 2) out vec3 fragNormals;
-layout(location = 3) out flat int fragTexIndex;
+layout(location = 3) out flat int fragDiffuseIndex;
+layout(location = 4) out flat int fragSpecularIndex;
 
 layout(buffer_reference, std140) buffer readonly UniformBufferObject {
     mat4 model;
@@ -50,14 +51,6 @@ layout(buffer_reference, scalar) buffer readonly SceneUniforms {
 layout(buffer_reference, scalar) buffer ObjectsTable {
     mat4 models[];
 };
-
-layout(push_constant) uniform Constants {
-    int texture_index;
-    int model_matrix_id;
-    SceneUniforms scene_ubo_address;
-    ObjectsTable models_addr;
-} push_const;
-
 
 /*
 
@@ -92,6 +85,38 @@ layout(push_constant) uniform Constants {
 
 */
 
+struct point_light {
+    vec4 position;
+    vec4 color;
+
+    float attenuation;
+    float constant;
+    float linear;
+    float quadratic;
+
+    vec4 ambient;
+    vec4 diffuse;
+    vec4 specular;
+};
+
+const int max_point_lights = 1000;
+layout(buffer_reference, scalar) buffer readonly PointLightsUbo {
+    int num_lights;
+    int pad_0; // 4
+    int pad_1; // 8
+    int pad_2; // 12
+    point_light point_light_sources[max_point_lights];
+};
+
+
+layout(push_constant) uniform Constants {
+    int diffuse_idx;
+    int specular_idx;
+    int model_matrix_id;
+    SceneUniforms scene_ubo_address;
+    ObjectsTable models_addr;
+    // PointLightsUniform point_lights;
+} push_const;
 
 void main() {
     // UniformBufferObject ubo = push_const.global_ubo_address;
@@ -104,5 +129,6 @@ void main() {
     fragColor = inColor;
     fragTexCoords = inTexCoords;
     fragNormals = inNormals;
-    fragTexIndex = push_const.texture_index;
+    fragDiffuseIndex = push_const.diffuse_idx;
+    fragSpecularIndex = push_const.specular_idx;
 }
