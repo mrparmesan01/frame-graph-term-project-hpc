@@ -35,6 +35,15 @@ inline vk::v2::pipeline_stage_flags operator|(vk::v2::pipeline_stage_flags p_lhs
                                         static_cast<T>(p_rhs));
 }
 
+inline vk::v2::access_flags operator|(vk::v2::access_flags p_lhs,
+                                 vk::v2::access_flags p_rhs) {
+    // Lets us truncate the underlying type of the enum (class) to allow
+    // it to be bitwise OR'd
+    using T = std::underlying_type_t<vk::v2::access_flags>;
+    return static_cast<vk::v2::access_flags>(static_cast<T>(p_lhs) |
+                                        static_cast<T>(p_rhs));
+}
+
 export {
 
 // Enum values to evaluate the use for description for that particular resource
@@ -60,6 +69,9 @@ struct resource_barrier {
     enum vk::image_layout layout = vk::image_layout::undefined;
     vk::v2::pipeline_stage_flags stage_flags = vk::v2::pipeline_stage_flags::top_of_pipe;
     vk::v2::access_flags access;
+
+    vk::v2::pipeline_stage_flags src_stage = vk::v2::pipeline_stage_flags::top_of_pipe;
+    vk::v2::access_flags src_access;
     bool is_write = false;
 };
 
@@ -217,8 +229,10 @@ public:
             }
 
             vk::v2::image_memory_barrier memory_barrier = {
-                .src_stage_mask  = vk::v2::pipeline_stage_flags::top_of_pipe,
-                .src_access_mask = vk::v2::access_flags{},
+                // .src_stage_mask  = vk::v2::pipeline_stage_flags::top_of_pipe,
+                // .src_access_mask = vk::v2::access_flags{},
+                .src_stage_mask = entry.barrier.src_stage,
+                .src_access_mask = entry.barrier.src_access,
                 .dst_stage_mask  = entry.barrier.stage_flags,
                 .dst_access_mask = entry.barrier.access,
                 .old_layout      = prev_layout,
@@ -269,6 +283,8 @@ public:
      * @brief Evaluates the image transitions and write hazards across a sorted pass and stores the pre-pass barriers.
      */
     void evaluate_barriers(resource_storage& p_storage) {
+        m_prepass_barriers.clear();
+        m_last_emitted_layouts.clear();
 
         std::unordered_map<resource_id, resource_barrier> track_barriers;
 
@@ -298,7 +314,7 @@ public:
             }
 
             resource_barrier& curr_barrier = track_barriers[id];
-            const resource_barrier next_barrier = make_barrier(usage);
+            const resource_barrier next_barrier = make_barrier(usage); // next usage that specified for setting up the barrier
 
             const bool layout_modified = (curr_barrier.layout != next_barrier.layout);
             const bool hazard_occurrence = (curr_barrier.is_write or next_barrier.is_write);
@@ -307,20 +323,33 @@ public:
                 return;
             }
 
+            resource_barrier barrier = next_barrier;
+#define COARSE_BARRIER
+#ifdef COARSE_BARRIER
+            barrier.src_stage = vk::v2::pipeline_stage_flags::all_commands_bit;
+            barrier.src_access = vk::v2::access_flags::memory_read_bit | vk::v2::access_flags::memory_write_bit;
+            barrier.stage_flags = vk::v2::pipeline_stage_flags::all_commands_bit;
+            barrier.access = vk::v2::access_flags::memory_read_bit | vk::v2::access_flags::memory_write_bit;
+#else
+            barrier.src_stage = hazard_occurrence ? curr_barrier.stage_flags : vk::v2::pipeline_stage_flags::top_of_pipe;
+            barrier.src_access = curr_barrier.is_write ? curr_barrier.access : vk::v2::access_flags{};
+#endif
+
             // Equivalent to doing
             m_prepass_barriers[pass.id].push_back({
                 .id = id,
-                .barrier = next_barrier,
+                // .barrier = next_barrier,
+                .barrier = barrier,
             });
 
-            curr_barrier = next_barrier;
+            // curr_barrier = next_barrier;
+            curr_barrier = barrier;
         };
 
         for(uint32_t pass_idx : m_sorted_pass_indices) {
             const auto& pass = m_passes[pass_idx];
 
             for(const auto& read : pass.reads) {
-
                 emit_transition(pass, read, resource_usage::fragment_shader_sample);
             }
 
