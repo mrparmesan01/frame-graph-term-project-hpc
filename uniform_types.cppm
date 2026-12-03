@@ -1,6 +1,7 @@
 module;
 
 #include <cstdint>
+#include <array>
 #include <vector>
 #include <span>
 #define GLM_ENABLE_EXPERIMENTAL
@@ -80,6 +81,11 @@ export {
         glm::vec3 ambient{1.f};
         glm::vec3 diffuse{1.f};
         glm::vec3 specular{1.f};
+    };
+
+    struct scene_lighting {
+        alignas(16) uint32_t num_lights = 0;
+        alignas(16) std::array<point_light_ubo, 1000> point_lights{};
     };
 
 

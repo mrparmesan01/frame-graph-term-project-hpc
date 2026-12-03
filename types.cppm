@@ -4,6 +4,7 @@ module;
 #include <variant>
 #include <string>
 #include <functional>
+#include <span>
 
 export module types;
 

@@ -84,7 +84,7 @@ main() {
     std::expected<vk::physical_device, VkResult> res =
       api_instance.enumerate_physical_device(vk::physical_gpu::integrated);
 #else
-    std::expected<vk::physical_device, VKResult> res =
+    std::expected<vk::physical_device, VkResult> res =
       api_instance.enumerate_physical_device(vk::physical_gpu::discrete);
 #endif
 
@@ -352,6 +352,59 @@ main() {
     };
     vk::pipeline main_graphics_pipeline(logical_device, pipeline_configuration);
 
+
+    /*
+    
+    
+    
+    [ LIGHTING PIPELINE INITIALIZATION ]
+    
+    
+    
+    */
+
+    /*
+    std::array<vk::shader_source, 2> lighting_shaders = {
+        vk::shader_source{
+            .filename = "shaders/lighting.vert.spv"
+            .stage = vk::shader_stage::vertex,
+        },
+        vk::shader_source{
+            .filename = "shaders/lighting.frag.spv"
+            .stage = vk::shader_stage::fragment,
+        },
+    };
+
+    vk::shader_resource_info lighting_info = {
+        .sources = lighting_shaders,
+        .vertex_attributes = {},
+    };
+
+    vk::shader_resource lighting_resources(logical_device, physical_devcice, lighting_info);
+
+    vk::pipeline_params lighting_pipeline_params = {
+        .use_render_pipeline = true,
+        .color_attachment_formats = std::views::single(format),
+        .depth_format = VK_FORMAT_UNDEFINED,
+        .stencil_format = VK_FORMAT_UNDEFINED,
+        .renderpass = nullptr,
+        .shader_modules = lighting_resources.handles(),
+        .vertrex_attributes = {},
+        .vertex_bind_attributes = {},
+        .descriptor_layouts = std::views::single(layout1),
+        .color_blend = {
+            .attachments = color_blend_attachments,
+        },
+        .depth_stencil_enabled = false,
+        .dynamic_states = dynamic_states,
+        .push_constants = std::views::single(range),
+    };
+
+    vk::pipeline lighting_pipeline(logical_device, lighting_pipeline_params);
+    */
+
+
+
     VkClearValue clear_color = {
         { 0.f, 0.5f, 0.5f, 1.f },
     };
@@ -392,8 +445,8 @@ main() {
       height,
       static_cast<vk::format>(surface_properties.format.format),
       vk::memory_property::device_local_bit,
-      vk::image_usage::color_attachment_bit |
-        vk::image_usage::transfer_src_bit);
+      vk::image_usage::color_attachment_bit | vk::image_usage::transfer_src_bit | vk::image_usage::sampled_bit,
+      vk::image_layout::undefined);
 
     // Depth Image (Depth-Pass)
     resource_id gbuffer_depth_stencil = storage.add_image(
@@ -402,7 +455,8 @@ main() {
       height,
       static_cast<vk::format>(depth_format),
       vk::memory_property::device_local_bit,
-      vk::image_usage::depth_stencil_bit,
+      vk::image_usage::depth_stencil_bit| vk::image_usage::sampled_bit,
+      vk::image_layout::undefined,
       vk::image_aspect_flags::depth_bit | vk::image_aspect_flags::stencil_bit);
 
     resource_id gbuffer_normals = storage.add_image(
@@ -411,7 +465,8 @@ main() {
       height,
       vk::format::r16g16b16a16_sfloat,
       vk::memory_property::device_local_bit,
-      vk::image_usage::color_attachment_bit | vk::image_usage::sampled_bit);
+      vk::image_usage::color_attachment_bit | vk::image_usage::sampled_bit,
+      vk::image_layout::undefined);
 
     // Lighting Output Image
     resource_id lighting_output_image = storage.add_image(
@@ -420,7 +475,8 @@ main() {
       height,
       static_cast<vk::format>(surface_properties.format.format),
       vk::memory_property::device_local_bit,
-      vk::image_usage::color_attachment_bit | vk::image_usage::sampled_bit);
+      vk::image_usage::color_attachment_bit | vk::image_usage::sampled_bit,
+      vk::image_layout::undefined);
 
     // Handle Scene Uniforms
     resource_id scene_uniforms = storage.add_buffer<scene_ubo>(
@@ -429,6 +485,13 @@ main() {
         vk::memory_property::host_cached_bit,
       vk::buffer_usage::uniform_buffer_bit |
         vk::buffer_usage::shader_device_address_bit);
+
+    resource_id lighting_uniforms = storage.add_buffer<scene_lighting>(
+        "scene_point_lights",
+        vk::memory_property::host_visible_bit |
+          vk::memory_property::host_cached_bit,
+        vk::buffer_usage::uniform_buffer_bit |
+          vk::buffer_usage::shader_device_address_bit);
 
     // Handle Model Matrices Array (uniforms)
     // NOTE: Make sure to set the max size of meshes in a given scene
@@ -458,8 +521,7 @@ main() {
           vk::memory_property::host_coherent_bit,
         vk::buffer_usage::storage_buffer_bit);
     
-    std::array<resource_id, 3> gbuffer_writes = { gbuffer_albedo,
-                                                  gbuffer_normals,
+    std::array<resource_id, 3> gbuffer_writes = { gbuffer_albedo, gbuffer_normals,
                                                   gbuffer_depth_stencil };
 
     // Setting up Scene Uniforms
@@ -556,11 +618,40 @@ main() {
     glm::mat4 projection = glm::mat4(1.f);
     glm::mat4 view = glm::mat4(1.f);
 
-    // GBUffer Pass
+    resource_write gbuffer_write_usage = { gbuffer_depth_stencil, resource_usage::depth_stencil_write };
+
+    /**
+     * @brief Declares resource_write for transitioning image layouts
+     * 
+     * gbuffer_write_usage: Describes how each resource in this pass so the frame_graph can autogenerate
+     * image layout transitions and pipeline barriers. (any written omitted defaults here to color_attachment_write).
+     * 
+     */
+    std::array<resource_write, 2> gbuffer_writes_usages = {
+        resource_write{
+            .id = gbuffer_albedo,
+            .usage = resource_usage::color_attachment_write,
+        },
+        resource_write{
+            .id = gbuffer_depth_stencil,
+            .usage = resource_usage::depth_stencil_write,
+        },
+    };
+    /**
+     * @brief Declares GBuffer Pass
+     * 
+     * - reads: {} (no prior input reads)
+     * - writes: gbuffer_writes (resources modified by this pass)
+     * - gbuffer_write_usage: how each write represents the different access to evaluate and perform pipeline barriers.
+     * - callback: Arbitrary task for performing dynamic rendering recording/draw calls.
+     * 
+     */
     render_graph.emplace_pass(
       "GBuffer",
       {},
       gbuffer_writes,
+      // std::views::single(gbuffer_write_usage),
+      gbuffer_writes_usages,
       [&](vk::command_buffer p_command, resource_storage& p_storage) {
           auto albedo_opt = p_storage.get_image("GBuffer_albedo");
           auto depth_opt = p_storage.get_image("GBuffer_depth_stencil");
@@ -568,41 +659,6 @@ main() {
           if (albedo_opt and depth_opt) {
               auto albedo = albedo_opt.value();
               auto depth = depth_opt.value();
-
-              // Because dynamic rendering does not automatically handle layout
-              // transitions These memory barriers set the color and depth
-              // images for the output
-              vk::v2::image_memory_barrier albedo_barrier = {
-                    .src_stage_mask  = vk::v2::pipeline_stage_flags::top_of_pipe, // Earliest stage: no prior work required
-                    .src_access_mask = vk::v2::access_flags::memory_read_bit,     // Flushes generic prior reads
-                    .dst_stage_mask  = vk::v2::pipeline_stage_flags::color_attachment_output, // Waits at color output stage
-                    .dst_access_mask = vk::v2::access_flags::color_attachment_write_bit, // Prepares for color attachment writes
-                    .old_layout      = vk::image_layout::undefined, // Previous layout contents can be discarded
-                    .new_layout      = vk::image_layout::color_optimal, // Transition to optimal color attachment layout
-                    .subresource_range = {
-                        .aspect_mask = vk::image_aspect_flags::color_bit, // Targets color-spaces
-                        .level_count = 1,
-                        .layer_count = 1,
-                    },
-                };
-              albedo.pipeline_barriers(p_command,
-                                       std::views::single(albedo_barrier));
-
-              vk::v2::image_memory_barrier depth_barrier = {
-                    .src_stage_mask  = vk::v2::pipeline_stage_flags::top_of_pipe,
-                    .src_access_mask = vk::v2::access_flags::memory_read_bit,
-                    .dst_stage_mask  = vk::v2::pipeline_stage_flags::early_fragment_shader_bit,
-                    .dst_access_mask = vk::v2::access_flags::depth_stencil_attachment_write_bit,
-                    .old_layout      = vk::image_layout::undefined,
-                    .new_layout      = vk::image_layout::depth_stencil_optimal,
-                    .subresource_range = {
-                        .aspect_mask = vk::image_aspect_flags::depth_bit | vk::image_aspect_flags::stencil_bit, // targets both depth and stencil aspects
-                        .level_count = 1,
-                        .layer_count = 1,
-                    },
-                };
-              depth.pipeline_barriers(p_command,
-                                      std::views::single(depth_barrier));
 
               vk::rendering_attachment color_render_attachment = {
                   .image_view = albedo.image_view(),
@@ -684,26 +740,35 @@ main() {
           }
       });
 
-    std::array<resource_id, 3> lighting_reads = { gbuffer_albedo,
-                                                  gbuffer_normals,
+    std::array<resource_id, 2> lighting_reads = { gbuffer_normals,
                                                   gbuffer_depth_stencil };
     std::array<resource_id, 1> lighting_writes = { lighting_output_image };
+
+    // Setting up point lights
+    // std::array<point_light_ubo, 1000> point_lights;
+    uint32_t index = 0;
+
+    flecs::query<point_light_ubo> all_point_lights = registry.query_builder<point_light_ubo>().build();
+
+    all_point_lights.each([&index](flecs::entity, point_light_ubo&){
+
+    });
 
     render_graph.emplace_pass(
       "Lighting_pass",
       lighting_reads,
       lighting_writes,
+      {},
       [](vk::command_buffer p_command, resource_storage& p_storage) {});
 
     vk::sample_image* swapchain_img = nullptr;
     vk::sample_image* swapchain_depth_img = nullptr;
-    std::array<resource_id, 2> present_reads = { gbuffer_albedo,
-                                                 lighting_output_image };
+    std::array<resource_id, 1> present_reads = { lighting_output_image };
 
     
-    std::array<resource_id, 1> environment_reads = {gbuffer_depth_stencil};
+    // std::array<resource_id, 1> environment_reads = {gbuffer_depth_stencil};
     std::array<resource_id, 1> environment_writes = {gbuffer_albedo};
-    render_graph.emplace_pass("environment_pass", environment_reads, environment_writes, [&](vk::command_buffer p_command, resource_storage& p_storage){
+    render_graph.emplace_pass("environment_pass", {}, environment_writes, {}, [&](vk::command_buffer p_command, resource_storage& p_storage){
 
         auto albedo_opt = p_storage.get_image("GBuffer_albedo");
         auto depth_opt = p_storage.get_image("GBuffer_depth_stencil");
@@ -715,37 +780,37 @@ main() {
         auto albedo = albedo_opt.value();
         auto depth = depth_opt.value();
 
-        vk::v2::image_memory_barrier albedo_barrier = {
-            .src_stage_mask  = vk::v2::pipeline_stage_flags::top_of_pipe, // Earliest stage: no prior work required
-            .src_access_mask = vk::v2::access_flags::memory_read_bit,     // Flushes generic prior reads
-            .dst_stage_mask  = vk::v2::pipeline_stage_flags::color_attachment_output, // Waits at color output stage
-            .dst_access_mask = vk::v2::access_flags::color_attachment_write_bit, // Prepares for color attachment writes
-            .old_layout      = vk::image_layout::undefined, // Previous layout contents can be discarded
-            .new_layout      = vk::image_layout::color_optimal, // Transition to optimal color attachment layout
-            .subresource_range = {
-                .aspect_mask = vk::image_aspect_flags::color_bit, // Targets color-spaces
-                .level_count = 1,
-                .layer_count = 1,
-            },
-        };
-        albedo.pipeline_barriers(p_command,
-                                std::views::single(albedo_barrier));
+        // vk::v2::image_memory_barrier albedo_barrier = {
+        //     .src_stage_mask  = vk::v2::pipeline_stage_flags::top_of_pipe, // Earliest stage: no prior work required
+        //     .src_access_mask = vk::v2::access_flags::memory_read_bit,     // Flushes generic prior reads
+        //     .dst_stage_mask  = vk::v2::pipeline_stage_flags::color_attachment_output, // Waits at color output stage
+        //     .dst_access_mask = vk::v2::access_flags::color_attachment_write_bit, // Prepares for color attachment writes
+        //     .old_layout      = vk::image_layout::undefined, // Previous layout contents can be discarded
+        //     .new_layout      = vk::image_layout::color_optimal, // Transition to optimal color attachment layout
+        //     .subresource_range = {
+        //         .aspect_mask = vk::image_aspect_flags::color_bit, // Targets color-spaces
+        //         .level_count = 1,
+        //         .layer_count = 1,
+        //     },
+        // };
+        // albedo.pipeline_barriers(p_command,
+        //                         std::views::single(albedo_barrier));
 
-        vk::v2::image_memory_barrier depth_barrier = {
-            .src_stage_mask  = vk::v2::pipeline_stage_flags::top_of_pipe,
-            .src_access_mask = vk::v2::access_flags::memory_read_bit,
-            .dst_stage_mask  = vk::v2::pipeline_stage_flags::early_fragment_shader_bit,
-            .dst_access_mask = vk::v2::access_flags::depth_stencil_attachment_write_bit,
-            .old_layout      = vk::image_layout::undefined,
-            .new_layout      = vk::image_layout::depth_stencil_optimal,
-            .subresource_range = {
-                .aspect_mask = vk::image_aspect_flags::depth_bit | vk::image_aspect_flags::stencil_bit,
-                .level_count = 1,
-                .layer_count = 1,
-            },
-        };
-        depth.pipeline_barriers(p_command,
-                                std::views::single(depth_barrier));
+        // vk::v2::image_memory_barrier depth_barrier = {
+        //     .src_stage_mask  = vk::v2::pipeline_stage_flags::top_of_pipe,
+        //     .src_access_mask = vk::v2::access_flags::memory_read_bit,
+        //     .dst_stage_mask  = vk::v2::pipeline_stage_flags::early_fragment_shader_bit,
+        //     .dst_access_mask = vk::v2::access_flags::depth_stencil_attachment_write_bit,
+        //     .old_layout      = vk::image_layout::undefined,
+        //     .new_layout      = vk::image_layout::depth_stencil_optimal,
+        //     .subresource_range = {
+        //         .aspect_mask = vk::image_aspect_flags::depth_bit | vk::image_aspect_flags::stencil_bit,
+        //         .level_count = 1,
+        //         .layer_count = 1,
+        //     },
+        // };
+        // depth.pipeline_barriers(p_command,
+        //                         std::views::single(depth_barrier));
 
         vk::rendering_attachment color_render_attachment = {
             .image_view = albedo.image_view(),
@@ -793,10 +858,16 @@ main() {
     the lighting pass): GBuffer -> Lighting -> Final Output
 
     */
+    std::array<resource_id, 1> final_output_writes = { gbuffer_albedo };
+    resource_write final_output_write_usage = {
+        .id = gbuffer_albedo,
+        .usage = resource_usage::transfer_src,
+    };
     render_graph.emplace_pass(
       "Final Output",
       present_reads,
-      {},
+      final_output_writes,
+      std::views::single(final_output_write_usage),
       [&](vk::command_buffer p_command, resource_storage& p_storage) {
           if (swapchain_img == nullptr and swapchain_depth_img == nullptr) {
               return;
@@ -808,20 +879,6 @@ main() {
           if (albedo_opt) {
               auto albedo = albedo_opt.value();
 
-              vk::v2::image_memory_barrier albedo_transfer_barrier = {
-                  .src_stage_mask =
-                    vk::v2::pipeline_stage_flags::color_attachment_output,
-                  .src_access_mask =
-                    vk::v2::access_flags::color_attachment_write_bit,
-                  .dst_stage_mask = vk::v2::pipeline_stage_flags::transient_bit,
-                  .dst_access_mask = vk::v2::access_flags::transfer_read_bit,
-                  .old_layout = vk::image_layout::color_optimal,
-                  .new_layout = vk::image_layout::transfer_src_optimal,
-                  .subresource_range = { .aspect_mask =
-                                           vk::image_aspect_flags::color_bit },
-              };
-              albedo.pipeline_barriers(
-                p_command, std::views::single(albedo_transfer_barrier));
               vk::v2::image_memory_barrier swapchain_dst_barrier = {
                   .src_stage_mask = vk::v2::pipeline_stage_flags::top_of_pipe,
                   .src_access_mask = vk::v2::access_flags::memory_read_bit,
@@ -886,6 +943,7 @@ main() {
 
     
       render_graph.compile();
+      render_graph.evaluate_barriers(storage);
 
     render_graph.print_dependencies();
 
@@ -1005,7 +1063,6 @@ main() {
     set1.update({}, std::views::single(set1_sampler));
 
     // Setting up Draw Indexed Indirect Commands in this each
-    // vkCmdDrawIndexedIndirect gets called in emplace_pass("GBuffer",...)
     all_meshes.each([&](flecs::entity p_entity){
         std::string name(p_entity.name().c_str());
         const auto model_opt = model_storages.get(name);
