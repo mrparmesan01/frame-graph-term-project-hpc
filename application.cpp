@@ -724,6 +724,7 @@ main() {
                   push_constant_data push = {
                       .diffuse_index =
                         material_table[p_entity.name().c_str()].diffuse_idx,
+                      .specular_index = material_table[p_entity.name().c_str()].specular_idx,
                       .model_matrix_id =
                         model_storages.get_index(p_entity.name().c_str()),
                       .scene_ubo_addr = p_storage.get_buffer("scene_uniforms")->get_device_address(),

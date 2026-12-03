@@ -23,7 +23,6 @@ export {
 
     // TEMP DEF: Will remove to add lighting eventually
     struct push_constant_data {
-        // uint32_t texture_index = 0;
         uint32_t diffuse_index = 0;
         uint32_t specular_index = 0;
         uint32_t model_matrix_id = 0;
