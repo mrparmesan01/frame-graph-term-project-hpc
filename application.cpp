@@ -352,6 +352,59 @@ main() {
     };
     vk::pipeline main_graphics_pipeline(logical_device, pipeline_configuration);
 
+
+    /*
+    
+    
+    
+    [ LIGHTING PIPELINE INITIALIZATION ]
+    
+    
+    
+    */
+
+    /*
+    std::array<vk::shader_source, 2> lighting_shaders = {
+        vk::shader_source{
+            .filename = "shaders/lighting.vert.spv"
+            .stage = vk::shader_stage::vertex,
+        },
+        vk::shader_source{
+            .filename = "shaders/lighting.frag.spv"
+            .stage = vk::shader_stage::fragment,
+        },
+    };
+
+    vk::shader_resource_info lighting_info = {
+        .sources = lighting_shaders,
+        .vertex_attributes = {},
+    };
+
+    vk::shader_resource lighting_resources(logical_device, physical_devcice, lighting_info);
+
+    vk::pipeline_params lighting_pipeline_params = {
+        .use_render_pipeline = true,
+        .color_attachment_formats = std::views::single(format),
+        .depth_format = VK_FORMAT_UNDEFINED,
+        .stencil_format = VK_FORMAT_UNDEFINED,
+        .renderpass = nullptr,
+        .shader_modules = lighting_resources.handles(),
+        .vertrex_attributes = {},
+        .vertex_bind_attributes = {},
+        .descriptor_layouts = std::views::single(layout1),
+        .color_blend = {
+            .attachments = color_blend_attachments,
+        },
+        .depth_stencil_enabled = false,
+        .dynamic_states = dynamic_states,
+        .push_constants = std::views::single(range),
+    };
+
+    vk::pipeline lighting_pipeline(logical_device, lighting_pipeline_params);
+    */
+
+
+
     VkClearValue clear_color = {
         { 0.f, 0.5f, 0.5f, 1.f },
     };
@@ -432,6 +485,13 @@ main() {
         vk::memory_property::host_cached_bit,
       vk::buffer_usage::uniform_buffer_bit |
         vk::buffer_usage::shader_device_address_bit);
+
+    resource_id lighting_uniforms = storage.add_buffer<scene_lighting>(
+        "scene_point_lights",
+        vk::memory_property::host_visible_bit |
+          vk::memory_property::host_cached_bit,
+        vk::buffer_usage::uniform_buffer_bit |
+          vk::buffer_usage::shader_device_address_bit);
 
     // Handle Model Matrices Array (uniforms)
     // NOTE: Make sure to set the max size of meshes in a given scene
@@ -683,6 +743,16 @@ main() {
     std::array<resource_id, 2> lighting_reads = { gbuffer_normals,
                                                   gbuffer_depth_stencil };
     std::array<resource_id, 1> lighting_writes = { lighting_output_image };
+
+    // Setting up point lights
+    // std::array<point_light_ubo, 1000> point_lights;
+    uint32_t index = 0;
+
+    flecs::query<point_light_ubo> all_point_lights = registry.query_builder<point_light_ubo>().build();
+
+    all_point_lights.each([&index](flecs::entity, point_light_ubo&){
+
+    });
 
     render_graph.emplace_pass(
       "Lighting_pass",
