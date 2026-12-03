@@ -288,21 +288,36 @@ main() {
 
     // Initializing Descriptor Set 1
     uint32_t max_descriptors = 1000;
-    vk::descriptor_entry descriptr_entry = {
-        .type = vk::descriptor_type::combined_image_sampler,
-        .binding_point = {
-            .binding = 1,
-            .stage = vk::shader_stage::fragment,
+    std::array<vk::descriptor_entry, 2> desc_entries = {
+        // layout(set = 0, binding = 1) uniform sampler2D textures[];
+        vk::descriptor_entry{
+            .type = vk::descriptor_type::combined_image_sampler,
+            .binding_point = {
+                .binding = 1,
+                .stage = vk::shader_stage::fragment,
+            },
+            .descriptor_count = max_descriptors,
+            .flags = vk::descriptor_bind_flags::partially_bound_bit | vk::descriptor_bind_flags::update_after_bind,
         },
-        .descriptor_count = max_descriptors,
-        .flags = vk::descriptor_bind_flags::partially_bound_bit | vk::descriptor_bind_flags::variable_descriptor_count_bit | vk::descriptor_bind_flags::update_after_bind,
+
+        // layout(set = 0, binding 2) uniform sampler2D environment_map;
+        vk::descriptor_entry{
+            .type = vk::descriptor_type::combined_image_sampler,
+            .binding_point = {
+                .binding = 2,
+                .stage = vk::shader_stage::fragment,
+            },
+            .descriptor_count = 1,
+            // .flags = vk::descriptor_bind_flags::partially_bound_bit | vk::descriptor_bind_flags::variable_descriptor_count_bit | vk::descriptor_bind_flags::update_after_bind,
+            .flags = vk::descriptor_bind_flags::partially_bound_bit | vk::descriptor_bind_flags::update_after_bind,
+        },
     };
 
     vk::descriptor_layout set1_layout = {
         .slot = 0,
         .max_sets = image_count,
         // .entries = std::views::single(descriptr_entry),
-        .entries = std::span<vk::descriptor_entry>(&descriptr_entry, 1),
+        .entries = desc_entries,
         .descriptor_counts = std::views::single(max_descriptors),
     };
 
@@ -1072,12 +1087,24 @@ main() {
         gpu_write_desc_images.emplace_back(write_texture_image);
     }
 
-    vk::write_image_descriptor set1_sampler = {
-        .dst_binding = 1,
-        .sample_images = gpu_write_desc_images,
+    vk::write_image environment_image ={
+        .sampler = environment.sampler(),
+        .view = environment.image_view(),
+        .layout = vk::image_layout::shader_read_only_optimal,
     };
 
-    set1.update({}, std::views::single(set1_sampler));
+    std::array<vk::write_image_descriptor, 2> write_descriptors = {
+        vk::write_image_descriptor{
+            .dst_binding = 1,
+            .sample_images = gpu_write_desc_images,
+        },
+        vk::write_image_descriptor{
+            .dst_binding = 2,
+            .sample_images = std::views::single(environment_image),
+        },
+    };
+
+    set1.update({}, write_descriptors);
 
     // Setting up Draw Indexed Indirect Commands in this each
     all_meshes.each([&](flecs::entity p_entity){
