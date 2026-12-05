@@ -1,24 +1,4 @@
-// #version 450
-
-// layout(location = 0) out vec3 fragColor;
-
-// vec2 positions[3] = vec2[](
-//     vec2(0.0, -0.5),
-//     vec2(0.5, 0.5),
-//     vec2(-0.5, 0.5)
-// );
-
-// vec3 colors[3] = vec3[](
-//     vec3(1.0, 0.0, 0.0),
-//     vec3(0.0, 1.0, 0.0),
-//     vec3(0.0, 0.0, 1.0)
-// );
-
-// void main() {
-//     gl_Position = vec4(positions[gl_VertexIndex], 0.0, 1.0);
-//     fragColor = colors[gl_VertexIndex];
-// }
-
+// frame-graph-test-vert
 #version 450
 
 #extension GL_EXT_nonuniform_qualifier : require
@@ -35,6 +15,7 @@ layout(location = 1) out vec2 fragTexCoords;
 layout(location = 2) out vec3 fragNormals;
 layout(location = 3) out flat int fragDiffuseIndex;
 layout(location = 4) out flat int fragSpecularIndex;
+layout(location = 5) out vec3 FragPos;
 
 layout(buffer_reference, std140) buffer readonly UniformBufferObject {
     mat4 model;
@@ -100,7 +81,7 @@ struct point_light {
 };
 
 const int max_point_lights = 1000;
-layout(buffer_reference, scalar) buffer readonly PointLightsUbo {
+layout(buffer_reference, scalar) buffer readonly PointLightsUniform {
     int num_lights;
     int pad_0; // 4
     int pad_1; // 8
@@ -115,7 +96,7 @@ layout(push_constant) uniform Constants {
     int model_matrix_id;
     SceneUniforms scene_ubo_address;
     ObjectsTable models_addr;
-    // PointLightsUniform point_lights;
+    PointLightsUniform point_lights;
 } push_const;
 
 void main() {
@@ -124,11 +105,14 @@ void main() {
     ObjectsTable objects = push_const.models_addr;
 
     // gl_Position = ubo.proj * ubo.view * ubo.model * vec4(inPosition, 1.0);
-    vec4 world_position = objects.models[push_const.model_matrix_id] * vec4(inPosition, 1.0);
+    mat4 model_mat = objects.models[push_const.model_matrix_id];
+    vec4 world_position = model_mat * vec4(inPosition, 1.0);
     gl_Position = scene_ubo.proj * scene_ubo.view * world_position;
     fragColor = inColor;
     fragTexCoords = inTexCoords;
-    fragNormals = inNormals;
+    // fragNormals = inNormals;
+    fragNormals = normalize(mat3(transpose(inverse(model_mat))) * inNormals);
     fragDiffuseIndex = push_const.diffuse_idx;
     fragSpecularIndex = push_const.specular_idx;
+    FragPos = world_position.xyz;
 }

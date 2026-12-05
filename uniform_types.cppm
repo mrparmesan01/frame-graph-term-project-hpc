@@ -28,6 +28,7 @@ export {
         uint32_t model_matrix_id = 0;
         uint64_t scene_ubo_addr = 0;
         uint64_t model_matrices_addr = 0;
+        uint64_t scene_lighting_addr = 0;
     };
 
     struct scene_ubo {
@@ -96,6 +97,7 @@ export {
         std::string model_path="";
         std::string diffuse_path="";
         std::string specular_path="";
+        bool flip=false;
     };
 
     struct perspective_camera {

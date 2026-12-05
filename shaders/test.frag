@@ -1,3 +1,4 @@
+// frame-graph-test-frag
 #version 450
 
 #extension GL_EXT_nonuniform_qualifier : require
@@ -9,6 +10,7 @@ layout(location = 1) in vec2 fragTexCoords;
 layout(location = 2) in vec3 fragNormals;
 layout(location = 3) in flat int fragDiffuseIdx;
 layout(location = 4) in flat int fragSpecularIdx;
+layout(location = 5) in vec3 FragPos;
 
 layout(location = 0) out vec4 outColor;
 
@@ -48,11 +50,11 @@ layout(buffer_reference, scalar) buffer ObjectsTable {
 };
 
 layout(push_constant) uniform Constants {
-    SceneUniforms global_ubo;
-    ObjectsTable objects;
-    int model_matrix_idx;
     int diffuse_idx;
     int specular_idx;
+    int model_matrix_id;
+    SceneUniforms global_ubo;
+    ObjectsTable objects;
     PointLightsUniforms lights;
 } push_const;
 
@@ -81,11 +83,11 @@ vec3 calc_point_light(point_light light, vec3 normal, vec3 fragPos, vec3 view_di
 
     float dist = length(light_pos - fragPos);
     float attenuation = light.attenuation / (light.constant + light.linear * dist + light.quadratic * pow(dist, 2));
-
+    attenuation = min(attenuation, 1.0);
 
     vec3 ambient = light.ambient.rgb * vec3(texture(textures[nonuniformEXT(fragDiffuseIdx)], fragTexCoords));
-    vec3 diffuse = light.diffuse.xyz * diff * vec3(texture(textures[fragDiffuseIdx], fragTexCoords));
-    vec3 specular = light.specular.xyz * spec * vec3(texture(textures[fragSpecularIdx], fragTexCoords));
+    vec3 diffuse = light.diffuse.rgb * diff * vec3(texture(textures[fragDiffuseIdx], fragTexCoords));
+    vec3 specular = light.specular.rgb * spec * vec3(texture(textures[fragSpecularIdx], fragTexCoords));
 
     ambient *= attenuation;
     diffuse *= attenuation;
@@ -134,6 +136,80 @@ vec3 fresnelSchlick(float cosTheta, vec3 F0) {
 }
 
 void main() {
+    SceneUniforms ubo = push_const.global_ubo;
     
-    outColor = texture(textures[nonuniformEXT(fragDiffuseIdx)], fragTexCoords);
+    vec4 diffuse_texture = texture(textures[nonuniformEXT(fragDiffuseIdx)], fragTexCoords);
+    vec4 specular_texture = texture(textures[nonuniformEXT(fragSpecularIdx)], fragTexCoords);
+    vec3 albedo = (fragColor.rgb * diffuse_texture.rgb);
+    vec3 final_color = (albedo * diffuse_texture.rgb) * 0.1;
+
+    // float roughness = 0.2;
+    // float metallic = 0.2;
+    // float ao = 0.5;
+    float roughness = 0.65;
+    float metallic = 0.1;
+    float ao = 0.5;
+
+    vec3 F0 = vec3(0.04);
+    F0 = mix(F0, albedo, metallic);
+
+    vec3 normal = normalize(fragNormals);
+    vec3 view_dir = normalize(ubo.camera_pos.xyz - FragPos);
+
+    PointLightsUniforms lights = push_const.lights;
+
+    int num_lights = int(min(lights.num_lights, max_point_lights));
+
+    vec3 Lo = vec3(0.0);
+
+    for(int i = 0; i < num_lights; i++) {
+        point_light src = lights.point_lights[i];
+        
+        // L
+        vec3 dir_to_light = normalize(src.position.xyz - FragPos);
+        vec3 H = normalize(dir_to_light + view_dir);
+        float dist = length(src.position.xyz - FragPos);
+        // float attenuation = 1.0 / (dist * dist);
+        float attenuation = src.attenuation / (src.constant + src.linear * dist + src.quadratic * pow(dist, 2));
+        vec3 radiance = src.color.rgb * src.color.a * attenuation;
+
+        // cook-torrance brdf
+        float NDF = DistributionGGX(normal, H, roughness);
+        float G = GeometrySmith(normal, view_dir, dir_to_light, roughness);
+        vec3 F = fresnelSchlick(max(dot(H, view_dir) , 0.0), F0);
+
+        vec3 numerator = NDF * G * F;
+        float denominator = 4.0 * max(dot(normal, view_dir), 0.0) * max(dot(normal, dir_to_light), 0.0) + 0.0001;
+        vec3 specular = (numerator / denominator) * specular_texture.rgb * 0.25;
+
+        vec3 kS = F;
+        vec3 kD = vec3(1.0) - kS;
+        kD *= 1.0 - metallic;
+
+        float NdotL = max(dot(normal, dir_to_light), 0.0);
+        // vec3 N = normalize(normal);
+        Lo += calc_point_light(src, normal, FragPos, view_dir) * (src.color.rgb * src.color.a);
+        // vec3 direct_ambient = src.ambient.rgb * albedo * attenuation;
+        Lo += (kD * albedo / PI + specular) * radiance * NdotL;
+    }
+
+    float max_texture_mip_levels = 0.0;
+    vec3 kS = fresnelSchlick(max(dot(normal, view_dir), 0.0), F0);
+    vec3 kD = 1.0 - kS;
+
+    kD *= 1.0 - metallic;
+
+    vec2 environment_uv = SampleEquirectangular(normal);
+    vec3 irradiance = textureLod(environment_map, environment_uv, max_texture_mip_levels).rgb;
+    vec3 diffuse = irradiance * albedo;
+    vec3 ambient = (kD * diffuse.rgb) * ao;
+    vec3 color = ambient + Lo;
+
+    color = color / (color + vec3(1.0));
+    color = pow(color, vec3(1.0/2.2));
+
+    outColor = vec4(color, 1.0);
+
+
+    // outColor = texture(textures[nonuniformEXT(fragDiffuseIdx)], fragTexCoords);
 }

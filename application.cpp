@@ -570,13 +570,21 @@ main() {
     //   .scale{ 1.0f },
     // });
     viking_room.set<transform>({
-      .position = { -3.0f, 1.5f, 5.0f },
-      .scale = {1.f, 1.f, 1.f},
-      .rotation = { -25.0f, -20.0f, 0.0f },
+    //   .position = { -3.0f, 1.5f, 5.0f },
+    //   .scale = {1.f, 1.f, 1.f},
+    //   .rotation = { -25.0f, -20.0f, 0.0f },
+        .position = { 5, 5, 0.f },
+        .rotation = { 2.30f, 95.90f, 91.80f },
+        .scale{ 1.f },
     });
     viking_room.set<mesh_source>({
       .model_path = "asset_samples/viking_room.obj",
       .diffuse_path = "asset_samples/viking_room.png",
+    });
+
+    viking_room.set<point_light_ubo>({
+        .color = glm::vec4(glm::vec3(1.f), 15.f),
+        // .attenuation = 35.f,
     });
 
     flecs::entity cube = registry.entity("Cube");
@@ -595,15 +603,35 @@ main() {
       .diffuse_path = "asset_samples/container_diffuse.png",
     });
 
-    flecs::entity robot = registry.entity("Robot");
-    robot.set<transform>({
+    flecs::entity backpack = registry.entity("Robot");
+    backpack.set<transform>({
       .position = { -7.5f, 4.6f, -1.795f },
       .scale = {1.f, 1.f, 1.f},
       .rotation = { 2.9f, 16.5f, 0.6f },
     });
-    robot.set<mesh_source>({
-      .model_path = "asset_samples/robot.obj",
-      .diffuse_path = "asset_samples/wood.png",
+    backpack.set<mesh_source>({
+      .model_path = "asset_samples/backpack/backpack.obj",
+      .diffuse_path = "asset_samples/backpack/diffuse.jpg",
+      .specular_path = "asset_samples/backpack/specular.jpg",
+      .flip = false,
+    });
+
+    flecs::entity platform = registry.entity("Platform");
+    platform.set<transform>({});
+    platform.set<transform>({
+        .scale = { 15.f, 0.30f, 10.0f },
+    });
+    platform.set<mesh_source>({
+        .model_path = "asset_samples/cube.obj",
+        .diffuse_path = "asset_samples/wood.png",
+    });
+
+    flecs::entity point_light1 = registry.entity("Point Light1");
+    point_light1.set<transform>({
+
+    });
+    point_light1.set<point_light_ubo>({
+
     });
 
     flecs::query<> all_meshes =
@@ -677,6 +705,8 @@ main() {
         index++;
     });
 
+    scene_point_lights.num_lights = index;
+
     /**
      * @brief Declares GBuffer Pass
      * 
@@ -735,6 +765,7 @@ main() {
               objects_table.transfer<glm::mat4>(
                 model_storages.model_matrices());
 
+              std::optional<vk::dyn::buffer> lighting_uniforms_opt = p_storage.get_buffer("scene_point_lights");
               all_meshes.each([&](flecs::entity p_entity) {
                   push_constant_data push = {
                       .diffuse_index =
@@ -744,6 +775,7 @@ main() {
                         model_storages.get_index(p_entity.name().c_str()),
                       .scene_ubo_addr = p_storage.get_buffer("scene_uniforms")->get_device_address(),
                       .model_matrices_addr = objects_table.get_device_address(),
+                      .scene_lighting_addr = lighting_uniforms_opt->get_device_address(),
                   };
 
                   main_graphics_pipeline.push_constant<push_constant_data>(
@@ -1030,8 +1062,10 @@ main() {
             if (model_storages.contains(p_entity.name().c_str())) {
                 return;
             }
+
+            std::println("{}: src->flip = {}", src->model_path, src->flip);
             model_storages.add_model(p_entity.name().c_str(),
-                                     std::filesystem::path(src->model_path));
+                                     std::filesystem::path(src->model_path), src->flip);
             model_storages.write_model(p_entity.name().c_str(), *t);
 
             vk::texture_params config_texture = {
@@ -1296,7 +1330,11 @@ main() {
         scene_data.camera_pos = camera_position;
         std::optional<vk::dyn::buffer> scene_optional = storage.get_buffer("scene_uniforms");
         scene_optional->transfer<scene_ubo>(std::views::single(scene_data));
+        std::optional<vk::dyn::buffer> lighting_uniforms_opt = storage.get_buffer("scene_point_lights");
         
+        if(lighting_uniforms_opt.has_value()) {
+        lighting_uniforms_opt->transfer<scene_lighting>(std::views::single(scene_point_lights));
+        }
 
         // Perform Late Update Operation (ignore)
         current.bind_descriptors(
