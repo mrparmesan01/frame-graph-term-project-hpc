@@ -52,7 +52,7 @@ main() {
 
     glfwMakeContextCurrent(window);
 
-
+#define ENABLE_VALIDATION
 #ifdef ENABLE_VALIDATION
     std::array<const char*, 1> validation_layers = {
         "VK_LAYER_KHRONOS_validation",
