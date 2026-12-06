@@ -47,7 +47,7 @@ inline vk::v2::access_flags operator|(vk::v2::access_flags p_lhs,
 export {
 
 // Enum values to evaluate the use for description for that particular resource
-enum class resource_usage {
+enum class resource_usage : uint8_t {
     color_attachment_write,
     depth_stencil_write,
     depth_stencil_read,
@@ -101,7 +101,7 @@ public:
      * @param p_callback is called via `frame_graph::execute` which takes in the current command buffer and resource_storage.
      * @return pass_id which is the assigned ID for every new pass created via the `emplace_pass` API.
      */
-    pass_id emplace_pass(std::string_view p_name, std::span<resource_id> p_reads, std::span<resource_id> p_writes, std::span<const resource_write> p_write_description, std::function<void(vk::command_buffer, resource_storage&)> p_callback) {
+    pass_id emplace_pass(std::string_view p_name, std::span<resource_id> p_reads, std::span<resource_id> p_writes, std::span<const resource_write> p_write_description, const std::function<void(vk::command_buffer, resource_storage&)>& p_callback) {
         pass_id id = m_current_pass_id++;
         m_name_to_id_table[p_name] = id;
         pass_description desc = {p_name, id, {p_reads.data(), p_reads.size()}, {p_writes.data(), p_writes.size()}};
@@ -324,8 +324,8 @@ public:
             }
 
             resource_barrier barrier = next_barrier;
-#define COARSE_BARRIER
-#ifdef COARSE_BARRIER
+// #define OVERLAP_BARRIERS
+#ifdef OVERLAP_BARRIERS
             barrier.src_stage = vk::v2::pipeline_stage_flags::all_commands_bit;
             barrier.src_access = vk::v2::access_flags::memory_read_bit | vk::v2::access_flags::memory_write_bit;
             barrier.stage_flags = vk::v2::pipeline_stage_flags::all_commands_bit;

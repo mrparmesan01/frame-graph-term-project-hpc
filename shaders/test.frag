@@ -146,7 +146,7 @@ void main() {
     // float roughness = 0.2;
     // float metallic = 0.2;
     // float ao = 0.5;
-    float roughness = 0.65;
+    float roughness = 0.2;
     float metallic = 0.1;
     float ao = 0.5;
 

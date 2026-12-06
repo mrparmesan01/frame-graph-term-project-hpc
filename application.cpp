@@ -52,12 +52,16 @@ main() {
 
     glfwMakeContextCurrent(window);
 
+
+#ifdef ENABLE_VALIDATION
     std::array<const char*, 1> validation_layers = {
         "VK_LAYER_KHRONOS_validation",
     };
+#endif
 
     auto global_extensions = get_instance_extensions();
 
+#ifdef ENABLE_VALIDATION
     vk::debug_message_utility debug_callback_info = {
         .severity =
           vk::message::verbose | vk::message::warning | vk::message::error,
@@ -65,16 +69,20 @@ main() {
           vk::debug::general | vk::debug::validation | vk::debug::performance,
         .callback = debug_callback
     };
+#endif
+
 
     vk::application_params config = {
         .name = "vulkan instance",
         .version = vk::api_version::vk_1_3, // specify to using vulkan 1.3
+#ifdef ENABLE_VALIDATION
         .validations = validation_layers,
+#endif
         .extensions = global_extensions
     };
 
     // 1. Setting up vk instance
-    vk::instance api_instance(config, debug_callback_info);
+    vk::instance api_instance(config, {});
 
     if (api_instance.alive()) {
         std::println("vk::instance is initialized!!");
