@@ -420,10 +420,6 @@ private:
             case resource_usage::fragment_shader_sample:
                 // Shader samplers occur in the fragment stages
                 return {
-                    // .layout= vk::image_layout::shader_read_only_optimal,
-                    // .stage_flags = pipeline_stage_flags::transient_bit, // TODO: Change pipeline_stage_flags::blit_bit
-                    // .access = access_flags::shader_read_bit,
-                    // .is_write = false,
                     .layout = vk::image_layout::shader_read_only_optimal,
                     .stage_flags = pipeline_stage_flags::fragment_shaders_bit,
                     .access = access_flags::shader_read_bit,
@@ -433,7 +429,7 @@ private:
                 // Blit/copy source reads
                 return {
                     .layout = vk::image_layout::transfer_src_optimal,
-                    .stage_flags = pipeline_stage_flags::transient_bit, // TODO: Change pipeline_stage_flags::blit_bit
+                    .stage_flags = pipeline_stage_flags::transfer_bit,
                     .access = access_flags::transfer_read_bit,
                     .is_write = false,
                 };
@@ -441,8 +437,8 @@ private:
                 // Blit/copy destination writes
                 return {
                     .layout = vk::image_layout::transfer_dst_optimal,
-                    .stage_flags = pipeline_stage_flags::transient_bit, // TODO: Change pipeline_stage_flags::blit_bit
-                    // .access = ..., // Undefined
+                    .stage_flags = pipeline_stage_flags::transfer_bit,
+                    .access = access_flags::transfer_write_bit,
                     .is_write = true,
                 };
             case resource_usage::present:
@@ -450,7 +446,7 @@ private:
                 return {
                     .layout = vk::image_layout::present_src_khr,
                     .stage_flags = pipeline_stage_flags::bottom_of_pipe,
-                    // .access = ..., // Undefined
+                    .access = access_flags::none,
                     .is_write = true,
                 };
             default:

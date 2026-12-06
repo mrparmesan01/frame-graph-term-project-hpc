@@ -954,7 +954,7 @@ main() {
               vk::v2::image_memory_barrier swapchain_dst_barrier = {
                   .src_stage_mask = vk::v2::pipeline_stage_flags::top_of_pipe,
                   .src_access_mask = vk::v2::access_flags::memory_read_bit,
-                  .dst_stage_mask = vk::v2::pipeline_stage_flags::transient_bit,
+                  .dst_stage_mask = vk::v2::pipeline_stage_flags::transfer_bit,
                   .dst_access_mask = vk::v2::access_flags::transfer_write_bit,
                   .old_layout = vk::image_layout::undefined,
                   .new_layout = vk::image_layout::transfer_dst_optimal,
@@ -998,7 +998,7 @@ main() {
               p_command.blit_image(target, std::views::single(blit));
 
               vk::v2::image_memory_barrier swapchain_present_barrier = {
-                  .src_stage_mask = vk::v2::pipeline_stage_flags::transient_bit,
+                  .src_stage_mask = vk::v2::pipeline_stage_flags::transfer_bit,
                   .src_access_mask = vk::v2::access_flags::transfer_write_bit,
                   .dst_stage_mask =
                     vk::v2::pipeline_stage_flags::bottom_of_pipe,
