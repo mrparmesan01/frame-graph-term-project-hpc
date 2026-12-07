@@ -20,17 +20,6 @@ export {
 
         template<size_t size_bytes>
         void emplace_pipeline(const std::string& p_name, std::span<uint32_t> p_color, VkFormat p_suface_format, VkFormat p_depth_stencil, std::span<vk::shader_source> p_sources, const vk::vertex_attribute& p_vertex_attributes, const vk::descriptor_layout& p_layout) {
-
-            // std::unordered_map<std::string, vk::pipeline> m_pipelines;
-            // std::unordered_map<std::string, vk::shader_resource> m_shader_resources;
-            // std::unordered_map<std::string, vk::descriptor_resource> m_descriptors_lookup;
-            // vk::shader_resource_info shader_info = {
-            //     .sources = p_sources,
-            // };
-            // auto[shader_it, inserted] = m_shader_resources.emplace(*m_device, shader_info);
-            // shader_it->second.vertex_attributes(p_vertex_attributes);
-
-            // auto[dsec_iter, temp] = m_descriptors_lookup.emplace(*m_device, p_layout, vk::descriptor_layout_flags::update_after_bind_pool);
             vk::shader_resource_info shader_info = {
                 .sources = p_sources,
             };

@@ -259,15 +259,6 @@ main() {
         },
     };
 
-    // To render triangle, we do not need to set any vertex attributes
-    /*
-    vk::shader_resource_info shader_info = {
-        .sources = shader_sources,
-        .vertex_attributes = {} // this is to explicitly set to none, but also
-                                // dont need to set this at all regardless
-    };
-    vk::shader_resource geometry_resource(logical_device, shader_info);
-    */
 
     // Setting up our vertex attributes
     std::array<vk::vertex_attribute_entry, 4> attribute_entries = {
@@ -299,7 +290,6 @@ main() {
         .stride = sizeof(vk::vertex_input),
         .input_rate = vk::input_rate::vertex,
     };
-    // geometry_resource.vertex_attributes(std::views::single(attributes));
 
     // Initializing Descriptor Set 1
     uint32_t max_descriptors = 1000;
@@ -323,7 +313,6 @@ main() {
                 .stage = vk::shader_stage::fragment,
             },
             .descriptor_count = 1,
-            // .flags = vk::descriptor_bind_flags::partially_bound_bit | vk::descriptor_bind_flags::variable_descriptor_count_bit | vk::descriptor_bind_flags::update_after_bind,
             .flags = vk::descriptor_bind_flags::partially_bound_bit | vk::descriptor_bind_flags::update_after_bind,
         },
     };
@@ -331,23 +320,58 @@ main() {
     vk::descriptor_layout set1_layout = {
         .slot = 0,
         .max_sets = image_count,
-        // .entries = std::views::single(descriptr_entry),
         .entries = desc_entries,
         .descriptor_counts = std::views::single(max_descriptors),
     };
 
-    std::array<vk::color_blend_attachment_state, 1> color_blend_attachments = {
-        vk::color_blend_attachment_state{},
-    };
-
-    std::array<vk::dynamic_state, 2> dynamic_states = {
-        vk::dynamic_state::viewport, vk::dynamic_state::scissor
-    };
-
-    uint32_t format = static_cast<uint32_t>(surface_properties.format.format);
-
-    std::array<uint32_t, 1> formats = {format};
+    std::array<uint32_t, 1> formats = {static_cast<uint32_t>(surface_properties.format.format)};
     pipeline_resource_storage.emplace_pipeline<sizeof(push_constant_data)>("mesh", formats, surface_properties.format.format, depth_format, shader_sources, vertex_attributes, set1_layout);
+
+
+
+    // Lighting Pipeline
+    struct light_push_data {
+        uint32_t albedo_index=0;
+        uint32_t normal_index=0;
+        uint32_t depth_index=0;
+        uint32_t _pad = 0;
+        uint64_t scene_addr=0;
+        uint64_t lighting_addr=0;
+    };
+
+    std::array<vk::shader_source, 2> light_shaders = {
+        vk::shader_source{
+            .filename = "shaders/lighting.vert.spv",
+            .stage = vk::shader_stage::vertex,
+        },
+        vk::shader_source{
+            .filename = "shaders/lighting.frag.spv",
+            .stage = vk::shader_stage::fragment,
+        },
+    };
+
+    uint32_t size = sizeof(light_push_data);
+
+    std::array<vk::descriptor_entry, 1> lighting_desc_entries = {
+        // layout(set = 0, binding 1) uniform sampler2D textures[];
+        vk::descriptor_entry{
+            .type = vk::descriptor_type::combined_image_sampler,
+            .binding_point = {
+                .binding = 1,
+                .stage = vk::shader_stage::fragment,
+            },
+            .descriptor_count = max_descriptors,
+            .flags = vk::descriptor_bind_flags::partially_bound_bit | vk::descriptor_bind_flags::update_after_bind,
+        },
+    };
+
+    vk::descriptor_layout lighting_layout_cfg = {
+        .slot = 0,
+        .max_sets = 1,
+        .entries = lighting_desc_entries,
+        .descriptor_counts = std::views::single(1u),
+    };
+    pipeline_resource_storage.emplace_pipeline<sizeof(push_constant_data)>("light", formats, surface_properties.format.format, VK_FORMAT_UNDEFINED, light_shaders, {}, lighting_layout_cfg);
 
 
 
@@ -358,14 +382,6 @@ main() {
     VkClearValue depth_value = {
         .depthStencil = { .depth = 1.f, .stencil = 0 },
     };
-
-    // Testing grounds for render graph implementation
-
-    // Load 3D model
-
-    obj_model test_model(std::filesystem::path("asset_samples/viking_room.obj"),
-                         logical_device,
-                         physical_device);
 
     frame_graph render_graph;
 
@@ -1274,7 +1290,6 @@ main() {
 
     pipeline_resource_storage.destruct();
     viking_room_texture.destruct();
-    test_model.destruct();
     model_storages.destruct();
     for (auto& texture : gpu_textures) {
         texture.destruct();
