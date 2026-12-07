@@ -773,11 +773,17 @@ main() {
                                                   gbuffer_depth_stencil };
     std::array<resource_id, 1> lighting_writes = { lighting_output_image };
 
+    std::array<resource_write, 1> lighting_usages = {
+        resource_write{
+            .id = lighting_output_image,
+            .usage = resource_usage::color_attachment_write,
+        },
+    };
     render_graph.emplace_pass(
       "Lighting_pass",
       lighting_reads,
       lighting_writes,
-      {},
+      lighting_usages,
       [&](vk::command_buffer p_command, resource_storage& p_storage) {
         auto light_image_opt = p_storage.get_image("Lighting_output_image");
         auto light_pipeline_opt = pipeline_resource_storage.get("light");
@@ -809,13 +815,20 @@ main() {
 
         p_command.begin_rendering(begin_params);
         light_pipeline.bind(p_command);
+        auto scene_buf_opt = p_storage.get_buffer("scene_uniforms");
+        auto light_buf_opt = p_storage.get_buffer("scene_point_lights");
+        auto scene_buf = scene_buf_opt.value();
+        auto light_buf = light_buf_opt.value();
 
         p_command.bind_descriptors(
             light_pipeline.layout(),
             VK_PIPELINE_BIND_POINT_GRAPHICS,
             std::views::single(static_cast<VkDescriptorSet>(pipeline_resource_storage.get_descriptor("light").value())));
 
-        light_push_data data = {};
+        light_push_data data = {
+            .lighting_addr = light_buf.get_device_address(),
+            .scene_addr = scene_buf.get_device_address(),
+        };
         light_pipeline.push_constant<light_push_data>(
             p_command, data, stage, 0);
 
