@@ -28,7 +28,7 @@ export {
         uint32_t matrix_index = 0;
         uint64_t scene_ubo_addr = 0;
         uint64_t model_matrices_addr = 0;
-        uint64_t scene_lighting_addr = 0;
+        // uint64_t scene_lighting_addr = 0;
     };
 
     struct light_push_data {

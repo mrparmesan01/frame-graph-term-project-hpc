@@ -380,12 +380,22 @@ main() {
 
     uint32_t size = sizeof(light_push_data);
 
-    std::array<vk::descriptor_entry, 1> lighting_desc_entries = {
-        // layout(set = 0, binding 1) uniform sampler2D textures[];
+    std::array<vk::descriptor_entry, 2> lighting_desc_entries = {
+        // layout(set = 0, binding 0) uniform sampler2D textures[];
         vk::descriptor_entry{
             .type = vk::descriptor_type::combined_image_sampler,
             .binding_point = {
                 .binding = 0,
+                .stage = vk::shader_stage::fragment,
+            },
+            .descriptor_count = max_descriptors,
+            .flags = vk::descriptor_bind_flags::partially_bound_bit | vk::descriptor_bind_flags::update_after_bind,
+        },
+        // layout(set = 0, binding = 1) uniform sampler2D environment_map;
+        vk::descriptor_entry{
+            .type = vk::descriptor_type::combined_image_sampler,
+            .binding_point = {
+                .binding = 1,
                 .stage = vk::shader_stage::fragment,
             },
             .descriptor_count = max_descriptors,
@@ -476,7 +486,7 @@ main() {
         height,
         static_cast<vk::format>(surface_properties.format.format),
         vk::memory_property::device_local_bit,
-        vk::image_usage::color_attachment_bit | vk::image_usage::sampled_bit,
+        vk::image_usage::color_attachment_bit | vk::image_usage::sampled_bit | vk::image_usage::transfer_src_bit,
         vk::image_layout::undefined);
 
     // Handle Scene Uniforms
@@ -793,7 +803,7 @@ main() {
                         model_storages.get_index(p_entity.name().c_str()),
                       .scene_ubo_addr = p_storage.get_buffer("scene_uniforms")->get_device_address(),
                       .model_matrices_addr = objects_table.get_device_address(),
-                      .scene_lighting_addr = lighting_uniforms_opt->get_device_address(),
+                    //   .scene_lighting_addr = lighting_uniforms_opt->get_device_address(),
                   };
 
                   if(!main_graphics_pipeline_opt) {
@@ -994,7 +1004,7 @@ main() {
     the lighting pass): GBuffer -> Lighting -> Final Output
 
     */
-    std::array<resource_id, 1> present_reads = { lighting_output_image };
+    std::array<resource_id, 2> present_reads = { lighting_output_image, environment_output_image };
 
     resource_write final_output_write_usage = {
         .id = lighting_output_image,
@@ -1225,6 +1235,7 @@ main() {
     auto gbuffer_albedo_img = storage.get_image("GBuffer_albedo").value();
     auto gbuffer_normals_img = storage.get_image("GBuffer_normals").value();
     auto gbuffer_depth_img = storage.get_image("GBuffer_depth_stencil").value();
+    auto env_output_img = storage.get_image("Environment_output_image").value();
 
     std::array<vk::write_image, 3> light_gpu_write_desc_images = {
         vk::write_image{
@@ -1244,10 +1255,22 @@ main() {
         },
     };
 
-    std::array<vk::write_image_descriptor, 1> light_writes = {
+    std::array<vk::write_image, 1> environment_light = {
+        vk::write_image{
+            .sampler = env_output_img.sampler(),
+            .view = env_output_img.image_view(),
+            .layout = vk::image_layout::shader_read_only_optimal,
+        },
+    };
+
+    std::array<vk::write_image_descriptor, 2> light_writes = {
         vk::write_image_descriptor{
             .dst_binding = 0,
             .sample_images = light_gpu_write_desc_images,
+        },
+        vk::write_image_descriptor{
+            .dst_binding = 1,
+            .sample_images = environment_light,
         },
     };
 

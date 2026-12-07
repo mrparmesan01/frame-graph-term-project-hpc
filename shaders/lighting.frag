@@ -5,9 +5,15 @@
 #extension GL_EXT_scalar_block_layout : require
 
 layout(location = 0) in vec2 fragTexCoords;
+// layout(location = 1) in flat int fragDiffuseIdx;
+// layout(location = 2) in flat int fragSpecularIdx;
+// layout(location = 3) in vec3 FragPos;
+
 layout(location = 0) out vec4 outColor;
 
+
 layout(set = 0, binding = 0) uniform sampler2D textures[];
+layout(set = 0, binding = 1) uniform sampler2D environment_map;
 
 struct point_light {
     vec4 position;
@@ -50,7 +56,7 @@ layout(push_constant) uniform Constants {
     PointLightsUniforms lighting_addr;
 } push_const;
 
-// Reconstruct world position from depth buffer (textures[2]) + inverse view-proj
+// // Reconstruct world position from depth buffer (textures[2]) + inverse view-proj
 vec3 reconstruct_world_pos(vec2 uv, float depth, SceneUniforms ubo) {
     vec4 clip = vec4(uv * 2.0 - 1.0, depth, 1.0);
     vec4 view_pos = inverse(ubo.proj) * clip;
@@ -78,6 +84,101 @@ vec3 calc_point_light_step1(point_light light, vec3 normal, vec3 frag_pos, vec3 
     return diffuse_term + specular_term;
 }
 
+const vec2 invAtan = vec2(0.1591, 0.3183);
+vec2 SampleEquirectangular(vec3 v) {
+    vec3 direction = normalize(v);
+    vec2 uv = vec2(atan(direction.z, direction.x), asin(direction.y));
+    uv *= invAtan;
+    uv += 0.5;
+    return uv;
+}
+
+/*
+vec3 calc_point_light(point_light light, vec3 normal, vec3 fragPos, vec3 view_dir) {
+    vec3 light_pos = vec3(light.position);
+    vec3 dir_to_light = normalize(light_pos - fragPos);
+
+    float diff = max(dot(normal, dir_to_light), 0.0);
+
+    // float material_shininess = 1.0f;
+    float roughness = 0.5f;
+    float material_shininess = mix(128.0, 1.0, roughness);
+
+    vec3 reflect_dir = reflect(-dir_to_light, normal);
+
+    float spec = pow(max(dot(view_dir, reflect_dir), 0.0), material_shininess);
+
+    float dist = length(light_pos - fragPos);
+    float attenuation = light.attenuation / (light.constant + light.linear * dist + light.quadratic * pow(dist, 2));
+    attenuation = min(attenuation, 1.0);
+
+    vec3 ambient = light.ambient.rgb * vec3(texture(textures[nonuniformEXT(fragDiffuseIdx)], fragTexCoords));
+    vec3 diffuse = light.diffuse.rgb * diff * vec3(texture(textures[fragDiffuseIdx], fragTexCoords));
+    vec3 specular = light.specular.rgb * spec * vec3(texture(textures[fragSpecularIdx], fragTexCoords));
+
+    ambient *= attenuation;
+    diffuse *= attenuation;
+    specular *= attenuation;
+
+    return (ambient + diffuse + specular);
+}
+*/
+
+vec3 calc_point_light_only(point_light light, vec3 frag_pos) {
+    vec3 to_light = light.position.xyz - frag_pos;
+    float dist = length(to_light);
+
+    float c = (light.constant > 0.0) ? light.constant : 1.0;
+    float lin = (light.linear > 0.0) ? light.linear : 0.09;
+    float quad = (light.quadratic > 0.0) ? light.quadratic : 0.032;
+    float base_atten = (light.attenuation > 0.0) ? light.attenuation : 1.0;
+
+    float denom = max(c + lin * dist + quad * dist * dist, 0.0001);
+    float atten = base_atten / denom;
+    float intensity = (light.color.a > 0.0) ? light.color.a : 1.0;
+
+    return light.color.rgb * intensity * atten;
+}
+
+
+const float PI = 3.14159265359;
+/*float DistributionGGX(vec3 N, vec3 H, float roughness) {
+    float a = roughness*roughness;
+    float a2 = a*a;
+    float NdotH = max(dot(N, H), 0.0);
+    float NdotH2 = NdotH*NdotH;
+
+    float nom   = a2;
+    float denom = (NdotH2 * (a2 - 1.0) + 1.0);
+    denom = PI * denom * denom;
+
+    return nom / denom;
+}
+
+float GeometrySchlickGGX(float NdotV, float roughness) {
+    float r = (roughness + 1.0);
+    float k = (r*r) / 8.0;
+
+    float nom   = NdotV;
+    float denom = NdotV * (1.0 - k) + k;
+
+    return nom / denom;
+}
+
+float GeometrySmith(vec3 N, vec3 V, vec3 L, float roughness) {
+    float NdotV = max(dot(N, V), 0.0);
+    float NdotL = max(dot(N, L), 0.0);
+    float ggx2 = GeometrySchlickGGX(NdotV, roughness);
+    float ggx1 = GeometrySchlickGGX(NdotL, roughness);
+
+    return ggx1 * ggx2;
+}
+
+vec3 fresnelSchlick(float cosTheta, vec3 F0) {
+    return F0 + (1.0 - F0) * pow(clamp(1.0 - cosTheta, 0.0, 1.0), 5.0);
+}
+*/
+
 void main() {
     // outColor = vec4(1.0);
 
@@ -96,15 +197,18 @@ void main() {
     //     vec3 L = normalize(pl.position.xyz);
     //     float diff = max(dot(N, L), 0.0);
     //     float intensity = (pl.color.a > 0.0) ? pl.color.a : 1.0;
-    //     total_light = total_light + (albedo * pl.color.rgb * intensity * diff);
+    //     total_light = total_light + (albedo *.color.rgb * intensity * diff);
     // }
 
     // outColor = vec4(total_light, 1.0);
     vec2 uv = vec2(fragTexCoords.x, 1.0 - fragTexCoords.y);
 
     // Adjust indices (0, 1, 2) if your light_writes binds them in a different order
-    vec3 albedo = texture(textures[nonuniformEXT(0)], uv).rgb;
-    vec3 normal = normalize(texture(textures[nonuniformEXT(1)], uv).xyz * 2.0 - 1.0);
+    // vec3 albedo = texture(textures[nonuniformEXT(fragDiffuseIdx)], uv).rgb;
+    // vec3 normal = normalize(texture(textures[nonuniformEXT(fragSpecularIdx)], uv).xyz * 2.0 - 1.0);
+    // float depth = texture(textures[nonuniformEXT(2)], uv).r;
+    // vec2 uv = clamp(fragTexCoords, vec2(0.0), vec2(1.0));
+
     float depth = texture(textures[nonuniformEXT(2)], uv).r;
 
     SceneUniforms ubo = push_const.scene_addr;
@@ -114,9 +218,11 @@ void main() {
     PointLightsUniforms lights = push_const.lighting_addr;
     int count = clamp(lights.num_lights, 0, max_point_lights);
 
-    vec3 accum = albedo * 0.1; // simple ambient floor for step 1
+    // vec3 accum = albedo * 0.1; // simple ambient floor for step 1
+    vec3 accum = vec3(0.0);
     for (int i = 0; i < count; ++i) {
-        accum += calc_point_light_step1(lights.point_lights[i], normal, world_pos, view_dir, albedo);
+        // accum += calc_point_light_step1(lights.point_lights[i], normal, world_pos, view_dir, albedo);
+        accum += calc_point_light_only(lights.point_lights[i], world_pos);
     }
 
     outColor = vec4(accum, 1.0);
