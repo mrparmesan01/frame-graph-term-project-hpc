@@ -353,7 +353,7 @@ main() {
         vk::descriptor_entry{
             .type = vk::descriptor_type::combined_image_sampler,
             .binding_point = {
-                .binding = 1,
+                .binding = 0,
                 .stage = vk::shader_stage::fragment,
             },
             .descriptor_count = max_descriptors,
@@ -1115,8 +1115,16 @@ main() {
         },
     };
 
+    std::array<vk::write_image_descriptor, 1> light_writes = {
+        vk::write_image_descriptor{
+            .dst_binding = 0,
+            .sample_images = gpu_write_desc_images,
+        },
+    };
+
     // set1.update({}, write_descriptors);
     pipeline_resource_storage.update("mesh", write_descriptors);
+    pipeline_resource_storage.update("light", light_writes);
 
     // Setting up Draw Indexed Indirect Commands in this each
     all_meshes.each([&](flecs::entity p_entity){
