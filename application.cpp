@@ -331,10 +331,6 @@ main() {
 
     // Lighting Pipeline
     struct light_push_data {
-        uint32_t albedo_index=0;
-        uint32_t normal_index=0;
-        uint32_t depth_index=0;
-        uint32_t _pad = 0;
         uint64_t scene_addr=0;
         uint64_t lighting_addr=0;
     };
@@ -371,7 +367,7 @@ main() {
         .entries = lighting_desc_entries,
         .descriptor_counts = std::views::single(1u),
     };
-    pipeline_resource_storage.emplace_pipeline<sizeof(push_constant_data)>("light", formats, surface_properties.format.format, VK_FORMAT_UNDEFINED, light_shaders, {}, lighting_layout_cfg);
+    pipeline_resource_storage.emplace_pipeline<sizeof(light_push_data)>("light", formats, surface_properties.format.format, VK_FORMAT_UNDEFINED, light_shaders, {}, lighting_layout_cfg);
 
 
 
@@ -782,8 +778,50 @@ main() {
       lighting_reads,
       lighting_writes,
       {},
-      [](vk::command_buffer p_command, resource_storage& p_storage) {
-      });
+      [&](vk::command_buffer p_command, resource_storage& p_storage) {
+        auto light_image_opt = p_storage.get_image("Lighting_output_image");
+        auto light_pipeline_opt = pipeline_resource_storage.get("light");
+
+
+        if(!light_image_opt and !light_pipeline_opt) {
+            return;
+        }
+        auto light_pipeline = light_pipeline_opt.value();
+        auto light_image = light_image_opt.value();
+        VkClearValue clear_val = { .color = { 0.f, 0.f, 0.f, 1.f} };
+
+        vk::rendering_attachment color_att = {
+            .image_view = light_image.image_view(),
+            .layout = vk::image_layout::color_optimal,
+            .load = vk::attachment_load::clear,
+            .store = vk::attachment_store::store,
+            .clear_values = clear_val,
+        };
+
+        vk::rendering_begin_parameters begin_params = {
+            .render_area = {
+                { 0, 0 },
+                { static_cast<uint32_t>(width), static_cast<uint32_t>(height) },
+            },
+            .layer_count = 1,
+            .color_attachments = std::views::single(color_att),
+        };
+
+        p_command.begin_rendering(begin_params);
+        light_pipeline.bind(p_command);
+
+        p_command.bind_descriptors(
+            light_pipeline.layout(),
+            VK_PIPELINE_BIND_POINT_GRAPHICS,
+            std::views::single(static_cast<VkDescriptorSet>(pipeline_resource_storage.get_descriptor("light").value())));
+
+        light_push_data data = {};
+        light_pipeline.push_constant<light_push_data>(
+            p_command, data, stage, 0);
+
+        vkCmdDraw(p_command, 3, 1, 0, 0);
+        p_command.end_rendering();
+    });
 
     vk::sample_image* swapchain_img = nullptr;
     vk::sample_image* swapchain_depth_img = nullptr;
