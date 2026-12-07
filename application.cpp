@@ -53,16 +53,11 @@ main() {
 
     glfwMakeContextCurrent(window);
 
-#define ENABLE_VALIDATION
-#ifdef ENABLE_VALIDATION
     std::array<const char*, 1> validation_layers = {
         "VK_LAYER_KHRONOS_validation",
     };
-#endif
 
     auto global_extensions = get_instance_extensions();
-
-#ifdef ENABLE_VALIDATION
     vk::debug_message_utility debug_callback_info = {
         .severity =
           vk::message::verbose | vk::message::warning | vk::message::error,
@@ -70,15 +65,12 @@ main() {
           vk::debug::general | vk::debug::validation | vk::debug::performance,
         .callback = debug_callback
     };
-#endif
 
 
     vk::application_params config = {
         .name = "vulkan instance",
         .version = vk::api_version::vk_1_3, // specify to using vulkan 1.3
-#ifdef ENABLE_VALIDATION
         .validations = validation_layers,
-#endif
         .extensions = global_extensions
     };
 
@@ -324,8 +316,45 @@ main() {
         .descriptor_counts = std::views::single(max_descriptors),
     };
 
-    std::array<uint32_t, 1> formats = {static_cast<uint32_t>(surface_properties.format.format)};
-    pipeline_resource_storage.emplace_pipeline<sizeof(push_constant_data)>("mesh", formats, surface_properties.format.format, depth_format, shader_sources, vertex_attributes, set1_layout);
+    std::array<uint32_t, 2> formats = {
+        static_cast<uint32_t>(surface_properties.format.format),
+        static_cast<uint32_t>(vk::format::r16g16b16a16_sfloat),
+    };
+
+    std::array<vk::color_blend_attachment_state, 1> light_blend_attachments = {
+        vk::color_blend_attachment_state{},
+    };
+
+    // because GBuffer has two attachments. ALbedo and normals, these are handled so the pipeline knows how to associate these attachments
+    std::array<vk::color_blend_attachment_state, 2> gbuffer_blend_attachments = {
+        vk::color_blend_attachment_state{
+            .blend_enabled = false, // or true if you want blending on attachment 0
+            .src_color_blend_factor = vk::blend_factor::src_alpha,
+            .dst_color_blend_factor = vk::blend_factor::one_minus_src_alpha,
+            .color_blend_op = vk::blend_op::add,
+            .src_alpha_blend_factor = vk::blend_factor::one,
+            .dst_alpha_blend_factor = vk::blend_factor::zero,
+            .alpha_blend_op = vk::blend_op::add,
+            .color_write_mask = vk::color_component::red |
+                                vk::color_component::green |
+                                vk::color_component::blue |
+                                vk::color_component::alpha,
+        },
+        vk::color_blend_attachment_state{
+            .blend_enabled = false, // normals typically shouldn't alpha-blend
+            .src_color_blend_factor = vk::blend_factor::one,
+            .dst_color_blend_factor = vk::blend_factor::zero,
+            .color_blend_op = vk::blend_op::add,
+            .src_alpha_blend_factor = vk::blend_factor::one,
+            .dst_alpha_blend_factor = vk::blend_factor::zero,
+            .alpha_blend_op = vk::blend_op::add,
+            .color_write_mask = vk::color_component::red |
+                                vk::color_component::green |
+                                vk::color_component::blue |
+                                vk::color_component::alpha,
+        },
+    };
+    pipeline_resource_storage.emplace_pipeline<sizeof(push_constant_data)>("mesh", formats, surface_properties.format.format, depth_format, shader_sources, vertex_attributes, set1_layout,  gbuffer_blend_attachments);
 
 
 
@@ -367,7 +396,9 @@ main() {
         .entries = lighting_desc_entries,
         .descriptor_counts = std::views::single(1u),
     };
-    pipeline_resource_storage.emplace_pipeline<sizeof(light_push_data)>("light", formats, surface_properties.format.format, VK_FORMAT_UNDEFINED, light_shaders, {}, lighting_layout_cfg);
+
+    std::array<uint32_t, 1> light_formats = { static_cast<uint32_t>(surface_properties.format.format)};
+    pipeline_resource_storage.emplace_pipeline<sizeof(light_push_data)>("light", light_formats, surface_properties.format.format, VK_FORMAT_UNDEFINED, light_shaders, {}, lighting_layout_cfg, light_blend_attachments);
 
 
 
@@ -414,7 +445,7 @@ main() {
       vk::memory_property::device_local_bit,
       vk::image_usage::depth_stencil_bit| vk::image_usage::sampled_bit,
       vk::image_layout::undefined,
-      vk::image_aspect_flags::depth_bit | vk::image_aspect_flags::stencil_bit);
+      vk::image_aspect_flags::depth_bit);
 
     resource_id gbuffer_normals = storage.add_image(
       "GBuffer_normals",
@@ -432,7 +463,8 @@ main() {
       height,
       static_cast<vk::format>(surface_properties.format.format),
       vk::memory_property::device_local_bit,
-      vk::image_usage::color_attachment_bit | vk::image_usage::sampled_bit,
+      // vk::image_usage::color_attachment_bit | vk::image_usage::sampled_bit,
+      vk::image_usage::color_attachment_bit | vk::image_usage::sampled_bit | vk::image_usage::transfer_src_bit,
       vk::image_layout::undefined);
 
     // Handle Scene Uniforms
@@ -603,8 +635,6 @@ main() {
     glm::mat4 projection = glm::mat4(1.f);
     glm::mat4 view = glm::mat4(1.f);
 
-    resource_write gbuffer_write_usage = { gbuffer_depth_stencil, resource_usage::depth_stencil_write };
-
     /**
      * @brief Declares resource_write for transitioning image layouts
      * 
@@ -612,9 +642,13 @@ main() {
      * image layout transitions and pipeline barriers. (any written omitted defaults here to color_attachment_write).
      * 
      */
-    std::array<resource_write, 2> gbuffer_writes_usages = {
+    std::array<resource_write, 3> gbuffer_writes_usages = {
         resource_write{
             .id = gbuffer_albedo,
+            .usage = resource_usage::color_attachment_write,
+        },
+        resource_write{
+            .id = gbuffer_normals,
             .usage = resource_usage::color_attachment_write,
         },
         resource_write{
@@ -673,17 +707,36 @@ main() {
       [&](vk::command_buffer p_command, resource_storage& p_storage) {
           auto albedo_opt = p_storage.get_image("GBuffer_albedo");
           auto depth_opt = p_storage.get_image("GBuffer_depth_stencil");
+          auto normals_opt = p_storage.get_image("GBuffer_normals");
 
           if (albedo_opt and depth_opt) {
               auto albedo = albedo_opt.value();
               auto depth = depth_opt.value();
+              auto normals = normals_opt.value();
 
-              vk::rendering_attachment color_render_attachment = {
-                  .image_view = albedo.image_view(),
-                  .layout = vk::image_layout::color_optimal,
-                  .load = vk::attachment_load::clear,
-                  .store = vk::attachment_store::store,
-                  .clear_values = clear_color
+            //   vk::rendering_attachment color_render_attachment = {
+            //       .image_view = albedo.image_view(),
+            //       .layout = vk::image_layout::color_optimal,
+            //       .load = vk::attachment_load::clear,
+            //       .store = vk::attachment_store::store,
+            //       .clear_values = clear_color
+            //   };
+
+              std::array<vk::rendering_attachment, 2> color_attachments = {
+                    vk::rendering_attachment{
+                        .image_view = albedo.image_view(),
+                        .layout = vk::image_layout::color_optimal,
+                        .load = vk::attachment_load::clear,
+                        .store = vk::attachment_store::store,
+                        .clear_values = clear_color
+                    },
+                    vk::rendering_attachment{
+                        .image_view = normals.image_view(),
+                        .layout = vk::image_layout::color_optimal,
+                        .load = vk::attachment_load::clear,
+                        .store = vk::attachment_store::store,
+                        .clear_values = clear_color,
+                    },
               };
 
               vk::rendering_attachment depth_stencil_attachment = {
@@ -699,7 +752,8 @@ main() {
                                    { static_cast<uint32_t>(width),
                                      static_cast<uint32_t>(height) } },
                   .layer_count = 1,
-                  .color_attachments = std::views::single(color_render_attachment),
+                  // .color_attachments = std::views::single(color_render_attachment),
+                  .color_attachments = color_attachments,
                   .depth_attachment = depth_stencil_attachment,
                   .stencil_attachment = depth_stencil_attachment,
               };
@@ -769,14 +823,18 @@ main() {
           }
       });
 
-    std::array<resource_id, 2> lighting_reads = { gbuffer_normals,
-                                                  gbuffer_depth_stencil };
-    std::array<resource_id, 1> lighting_writes = { lighting_output_image };
+    std::array<resource_id, 3> lighting_reads = { 
+        gbuffer_albedo,
+        gbuffer_depth_stencil,
+        gbuffer_normals,
+    };
+    std::array<resource_id, 1> lighting_writes = { lighting_output_image, };
 
     std::array<resource_write, 1> lighting_usages = {
         resource_write{
             .id = lighting_output_image,
             .usage = resource_usage::color_attachment_write,
+            // .usage = resource_usage::transfer_src,
         },
     };
     render_graph.emplace_pass(
@@ -838,7 +896,6 @@ main() {
 
     vk::sample_image* swapchain_img = nullptr;
     vk::sample_image* swapchain_depth_img = nullptr;
-    std::array<resource_id, 1> present_reads = { lighting_output_image };
 
     std::array<resource_id, 1> environment_writes = {gbuffer_albedo};
     render_graph.emplace_pass("environment_pass", {}, environment_writes, {}, [&](vk::command_buffer p_command, resource_storage& p_storage){
@@ -899,9 +956,11 @@ main() {
     the lighting pass): GBuffer -> Lighting -> Final Output
 
     */
-    std::array<resource_id, 1> final_output_writes = { gbuffer_albedo };
+    std::array<resource_id, 1> final_output_writes = {lighting_output_image};
+    std::array<resource_id, 1> present_reads = { lighting_output_image };
+
     resource_write final_output_write_usage = {
-        .id = gbuffer_albedo,
+        .id = lighting_output_image,
         .usage = resource_usage::transfer_src,
     };
     render_graph.emplace_pass(
@@ -914,11 +973,12 @@ main() {
               return;
           }
 
-          auto albedo_opt = p_storage.get_image("GBuffer_albedo");
+        //   auto albedo_opt = p_storage.get_image("GBuffer_albedo");
+          auto light_image_opt = p_storage.get_image("Lighting_output_image");
           VkFormat swapchain_format = surface_properties.format.format;
 
-          if (albedo_opt) {
-              auto albedo = albedo_opt.value();
+          if (light_image_opt) {
+              auto light_image = light_image_opt.value();
 
               vk::v2::image_memory_barrier swapchain_dst_barrier = {
                   .src_stage_mask = vk::v2::pipeline_stage_flags::top_of_pipe,
@@ -934,7 +994,7 @@ main() {
                 p_command, std::views::single(swapchain_dst_barrier));
 
               vk::image_targets target = {
-                  .src = { .image = albedo,
+                  .src = { .image = light_image,
                            .layout = static_cast<VkImageLayout>(
                              vk::image_layout::transfer_src_optimal) },
                   .dst = { .image = *swapchain_img,
@@ -971,7 +1031,7 @@ main() {
                   .src_access_mask = vk::v2::access_flags::transfer_write_bit,
                   .dst_stage_mask =
                     vk::v2::pipeline_stage_flags::bottom_of_pipe,
-                  .dst_access_mask = vk::v2::access_flags::memory_read_bit,
+                  .dst_access_mask = vk::v2::access_flags::none,
                   .old_layout = vk::image_layout::transfer_dst_optimal,
                   .new_layout = vk::image_layout::present_src_khr,
                   .subresource_range = { .aspect_mask =
@@ -1115,10 +1175,33 @@ main() {
         },
     };
 
+
+    auto gbuffer_albedo_img = storage.get_image("GBuffer_albedo").value();
+    auto gbuffer_normals_img = storage.get_image("GBuffer_normals").value();
+    auto gbuffer_depth_img = storage.get_image("GBuffer_depth_stencil").value();
+
+    std::array<vk::write_image, 3> light_gpu_write_desc_images = {
+        vk::write_image{
+            .sampler = gbuffer_albedo_img.sampler(),
+            .view = gbuffer_albedo_img.image_view(),
+            .layout = vk::image_layout::shader_read_only_optimal,
+        },
+        vk::write_image{
+            .sampler = gbuffer_normals_img.sampler(),
+            .view = gbuffer_normals_img.image_view(),
+            .layout = vk::image_layout::shader_read_only_optimal,
+        },
+        vk::write_image{
+            .sampler = gbuffer_depth_img.sampler(),
+            .view = gbuffer_depth_img.image_view(),
+            .layout = vk::image_layout::shader_read_only_optimal,
+        },
+    };
+
     std::array<vk::write_image_descriptor, 1> light_writes = {
         vk::write_image_descriptor{
             .dst_binding = 0,
-            .sample_images = gpu_write_desc_images,
+            .sample_images = light_gpu_write_desc_images,
         },
     };
 

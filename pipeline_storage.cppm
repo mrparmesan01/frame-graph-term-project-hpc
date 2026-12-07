@@ -19,7 +19,7 @@ export {
         pipeline_storage(vk::device p_device, vk::physical_device p_physical) : m_device(&p_device), m_physical(&p_physical) {}
 
         template<size_t size_bytes>
-        void emplace_pipeline(const std::string& p_name, std::span<uint32_t> p_color, VkFormat p_suface_format, VkFormat p_depth_stencil, std::span<vk::shader_source> p_sources, const vk::vertex_attribute& p_vertex_attributes, const vk::descriptor_layout& p_layout) {
+        void emplace_pipeline(const std::string& p_name, std::span<uint32_t> p_color, VkFormat p_suface_format, VkFormat p_depth_stencil, std::span<vk::shader_source> p_sources, const vk::vertex_attribute& p_vertex_attributes, const vk::descriptor_layout& p_layout, std::span<vk::color_blend_attachment_state> p_blend_states) {
             vk::shader_resource_info shader_info = {
                 .sources = p_sources,
             };
@@ -28,10 +28,6 @@ export {
 
             auto [dsec_iter, temp] = m_descriptors_lookup.try_emplace(
                 p_name, *m_device, p_layout, vk::descriptor_layout_flags::update_after_bind_pool);
-
-            std::array<vk::color_blend_attachment_state, 1> color_blend_attachments = {
-                vk::color_blend_attachment_state{},
-            };
 
             std::array<vk::dynamic_state, 2> dynamic_states = {
                 vk::dynamic_state::viewport, vk::dynamic_state::scissor
@@ -61,7 +57,7 @@ export {
                 .vertex_bind_attributes = shader_it->second.vertex_bind_attributes(),
                 .descriptor_layouts = std::span<VkDescriptorSetLayout>(&layout, 1),
                 .color_blend = {
-                    .attachments = color_blend_attachments,
+                    .attachments = p_blend_states,
                 },
                 .depth_stencil_enabled = true,
                 .dynamic_states = dynamic_states,
@@ -90,6 +86,14 @@ export {
             }
 
             return m_pipelines[p_name];
+        }
+
+        std::optional<vk::descriptor_resource> get_descriptor(const std::string& p_name) {
+            if(!m_descriptors_lookup.contains(p_name)) {
+                return std::nullopt;
+            }
+
+            return m_descriptors_lookup[p_name];
         }
 
         VkPipelineLayout get_layout(const std::string& p_name) {

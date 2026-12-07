@@ -26,6 +26,7 @@ import vk;
 import types;
 import resource_storage;
 
+export {
 inline vk::v2::pipeline_stage_flags operator|(vk::v2::pipeline_stage_flags p_lhs,
                                  vk::v2::pipeline_stage_flags p_rhs) {
     // Lets us truncate the underlying type of the enum (class) to allow
@@ -43,6 +44,16 @@ inline vk::v2::access_flags operator|(vk::v2::access_flags p_lhs,
     return static_cast<vk::v2::access_flags>(static_cast<T>(p_lhs) |
                                         static_cast<T>(p_rhs));
 }
+
+// inline vk::image_aspect_flags operator|(vk::image_aspect_flags p_lhs,
+//                                  vk::image_aspect_flags p_rhs) {
+//     // Lets us truncate the underlying type of the enum (class) to allow
+//     // it to be bitwise OR'd
+//     using T = std::underlying_type_t<vk::image_aspect_flags>;
+//     return static_cast<vk::image_aspect_flags>(static_cast<T>(p_lhs) |
+//                                         static_cast<T>(p_rhs));
+// }
+};
 
 export {
 
@@ -68,10 +79,10 @@ struct resource_write {
 struct resource_barrier {
     enum vk::image_layout layout = vk::image_layout::undefined;
     vk::v2::pipeline_stage_flags stage_flags = vk::v2::pipeline_stage_flags::top_of_pipe;
-    vk::v2::access_flags access;
+    vk::v2::access_flags access=vk::v2::access_flags::none;
 
     vk::v2::pipeline_stage_flags src_stage = vk::v2::pipeline_stage_flags::top_of_pipe;
-    vk::v2::access_flags src_access;
+    vk::v2::access_flags src_access=vk::v2::access_flags::none;
     bool is_write = false;
 };
 
@@ -324,7 +335,7 @@ public:
             }
 
             resource_barrier barrier = next_barrier;
-// #define OVERLAP_BARRIERS
+#define OVERLAP_BARRIERS
 #ifdef OVERLAP_BARRIERS
             barrier.src_stage = vk::v2::pipeline_stage_flags::all_commands_bit;
             barrier.src_access = vk::v2::access_flags::memory_read_bit | vk::v2::access_flags::memory_write_bit;
@@ -332,7 +343,7 @@ public:
             barrier.access = vk::v2::access_flags::memory_read_bit | vk::v2::access_flags::memory_write_bit;
 #else
             barrier.src_stage = hazard_occurrence ? curr_barrier.stage_flags : vk::v2::pipeline_stage_flags::top_of_pipe;
-            barrier.src_access = curr_barrier.is_write ? curr_barrier.access : vk::v2::access_flags{};
+            barrier.src_access = curr_barrier.is_write ? curr_barrier.access : vk::v2::access_flags::none;
 #endif
 
             // Equivalent to doing
@@ -377,12 +388,17 @@ private:
                     .layout = p_layout,
                     .stage_flags = pipeline_stage_flags::fragment_shaders_bit,
                     .access = access_flags::shader_read_bit,
+                    .src_stage = pipeline_stage_flags::top_of_pipe,
+                    .src_access = access_flags::none,
                     .is_write = false,
                 };
             default:
                 return {
                     .layout = p_layout,
                     .stage_flags = pipeline_stage_flags::top_of_pipe,
+                    .access = access_flags::none,
+                    .src_stage = pipeline_stage_flags::top_of_pipe,
+                    .src_access = access_flags::none,
                     .is_write = false,
                 };
         }
