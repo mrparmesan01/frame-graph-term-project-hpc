@@ -28,6 +28,7 @@ import image;
 import environment_map;
 import math;
 import events;
+import pipeline_storage;
 
 int
 main() {
@@ -231,6 +232,10 @@ main() {
           vk::command_buffer(logical_device, settings);
     }
 
+    // Init pipeline_storage
+
+    pipeline_storage pipeline_resource_storage(logical_device, physical_device);
+
     // setting up presentation queue to display commands to the screen
     vk::queue_params enumerate_present_queue{
         .family = 0,
@@ -255,12 +260,14 @@ main() {
     };
 
     // To render triangle, we do not need to set any vertex attributes
+    /*
     vk::shader_resource_info shader_info = {
         .sources = shader_sources,
         .vertex_attributes = {} // this is to explicitly set to none, but also
                                 // dont need to set this at all regardless
     };
     vk::shader_resource geometry_resource(logical_device, shader_info);
+    */
 
     // Setting up our vertex attributes
     std::array<vk::vertex_attribute_entry, 4> attribute_entries = {
@@ -286,13 +293,13 @@ main() {
         }
     };
 
-    vk::vertex_attribute attributes = {
+    vk::vertex_attribute vertex_attributes = {
         .binding = 0,
         .entries = attribute_entries,
         .stride = sizeof(vk::vertex_input),
         .input_rate = vk::input_rate::vertex,
     };
-    geometry_resource.vertex_attributes(std::views::single(attributes));
+    // geometry_resource.vertex_attributes(std::views::single(attributes));
 
     // Initializing Descriptor Set 1
     uint32_t max_descriptors = 1000;
@@ -329,14 +336,6 @@ main() {
         .descriptor_counts = std::views::single(max_descriptors),
     };
 
-    vk::descriptor_resource set1(
-      logical_device,
-      set1_layout,
-      vk::descriptor_layout_flags::update_after_bind_pool);
-
-    // Retrieving Descriptor Set 1
-    VkDescriptorSetLayout layout1 = set1.layout();
-
     std::array<vk::color_blend_attachment_state, 1> color_blend_attachments = {
         vk::color_blend_attachment_state{},
     };
@@ -346,85 +345,9 @@ main() {
     };
 
     uint32_t format = static_cast<uint32_t>(surface_properties.format.format);
-    uint32_t vertex_mask = static_cast<uint32_t>(vk::shader_stage::vertex);
-    uint32_t fragment_mask = static_cast<uint32_t>(vk::shader_stage::fragment);
-    uint32_t stage_mask = vertex_mask | fragment_mask;
-    vk::shader_stage stage = static_cast<vk::shader_stage>(stage_mask);
-    vk::push_constant_range range = {
-        .stage = stage,
-        .offset = 0,
-        .range = sizeof(push_constant_data),
-    };
 
-    vk::pipeline_params pipeline_configuration = {
-        .use_render_pipeline = true,
-        .color_attachment_formats = std::span<const uint32_t>(&format, 1),
-        .depth_format = static_cast<uint32_t>(depth_format),
-        .stencil_format = static_cast<uint32_t>(depth_format),
-        .renderpass = nullptr,
-        .shader_modules = geometry_resource.handles(),
-        .vertex_attributes = geometry_resource.vertex_attributes(),
-        .vertex_bind_attributes = geometry_resource.vertex_bind_attributes(),
-        .descriptor_layouts = std::span<VkDescriptorSetLayout>(&layout1, 1),
-        .color_blend = {
-            .attachments = color_blend_attachments,
-        },
-        .depth_stencil_enabled = true,
-        .dynamic_states = dynamic_states,
-        .push_constants = std::views::single(range),
-    };
-    vk::pipeline main_graphics_pipeline(logical_device, pipeline_configuration);
-
-
-    /*
-    
-    
-    
-    [ LIGHTING PIPELINE INITIALIZATION ]
-    
-    
-    
-    */
-
-    /*
-    std::array<vk::shader_source, 2> lighting_shaders = {
-        vk::shader_source{
-            .filename = "shaders/lighting.vert.spv"
-            .stage = vk::shader_stage::vertex,
-        },
-        vk::shader_source{
-            .filename = "shaders/lighting.frag.spv"
-            .stage = vk::shader_stage::fragment,
-        },
-    };
-
-    vk::shader_resource_info lighting_info = {
-        .sources = lighting_shaders,
-        .vertex_attributes = {},
-    };
-
-    vk::shader_resource lighting_resources(logical_device, physical_devcice, lighting_info);
-
-    vk::pipeline_params lighting_pipeline_params = {
-        .use_render_pipeline = true,
-        .color_attachment_formats = std::views::single(format),
-        .depth_format = VK_FORMAT_UNDEFINED,
-        .stencil_format = VK_FORMAT_UNDEFINED,
-        .renderpass = nullptr,
-        .shader_modules = lighting_resources.handles(),
-        .vertrex_attributes = {},
-        .vertex_bind_attributes = {},
-        .descriptor_layouts = std::views::single(layout1),
-        .color_blend = {
-            .attachments = color_blend_attachments,
-        },
-        .depth_stencil_enabled = false,
-        .dynamic_states = dynamic_states,
-        .push_constants = std::views::single(range),
-    };
-
-    vk::pipeline lighting_pipeline(logical_device, lighting_pipeline_params);
-    */
+    std::array<uint32_t, 1> formats = {format};
+    pipeline_resource_storage.emplace_pipeline<sizeof(push_constant_data)>("mesh", formats, surface_properties.format.format, depth_format, shader_sources, vertex_attributes, set1_layout);
 
 
 
@@ -461,7 +384,6 @@ main() {
 
     // Setting up our GPU-resources (images)
     // Color Image (Geometry Pass)
-    vk::image_params image_params = {};
     resource_id gbuffer_albedo = storage.add_image(
       "GBuffer_albedo",
       width,
@@ -715,6 +637,12 @@ main() {
 
     scene_point_lights.num_lights = index;
 
+    uint32_t format = static_cast<uint32_t>(surface_properties.format.format);
+    uint32_t vertex_mask = static_cast<uint32_t>(vk::shader_stage::vertex);
+    uint32_t fragment_mask = static_cast<uint32_t>(vk::shader_stage::fragment);
+    uint32_t stage_mask = vertex_mask | fragment_mask;
+    vk::shader_stage stage = static_cast<vk::shader_stage>(stage_mask);
+
     /**
      * @brief Declares GBuffer Pass
      * 
@@ -765,7 +693,11 @@ main() {
               };
 
               p_command.begin_rendering(begin_params);
-              main_graphics_pipeline.bind(p_command);
+              auto main_graphics_pipeline_opt = pipeline_resource_storage.get("mesh");
+              if(main_graphics_pipeline_opt) {
+                auto main_graphics_pipeline = main_graphics_pipeline_opt.value();
+                main_graphics_pipeline.bind(p_command);
+              }
  
               std::optional<vk::dyn::buffer> objects_table_opt =
                 p_storage.get_buffer("ObjectsTable");
@@ -786,6 +718,10 @@ main() {
                       .scene_lighting_addr = lighting_uniforms_opt->get_device_address(),
                   };
 
+                  if(!main_graphics_pipeline_opt) {
+                    return;
+                  }
+                  auto main_graphics_pipeline = main_graphics_pipeline_opt.value();
                   main_graphics_pipeline.push_constant<push_constant_data>(
                     p_command, push, stage, 0);
 
@@ -1112,7 +1048,8 @@ main() {
         },
     };
 
-    set1.update({}, write_descriptors);
+    // set1.update({}, write_descriptors);
+    pipeline_resource_storage.update("mesh", write_descriptors);
 
     // Setting up Draw Indexed Indirect Commands in this each
     all_meshes.each([&](flecs::entity p_entity){
@@ -1279,6 +1216,8 @@ main() {
               view = p_pair->view;
           });
 
+        auto main_graphics_pipeline_opt = pipeline_resource_storage.get("mesh");
+
 
         current.begin(vk::command_usage::simulatneous_use_bit);
 
@@ -1311,10 +1250,11 @@ main() {
         }
 
         // Perform Late Update Operation (ignore)
-        current.bind_descriptors(
-          main_graphics_pipeline.layout(),
-          VK_PIPELINE_BIND_POINT_GRAPHICS,
-          std::views::single(static_cast<VkDescriptorSet>(set1)));
+        // current.bind_descriptors(
+        //   main_graphics_pipeline_opt->layout(),
+        //   VK_PIPELINE_BIND_POINT_GRAPHICS,
+        //   std::views::single(static_cast<VkDescriptorSet>(set1)));
+        pipeline_resource_storage.bind(current, "mesh");
         render_graph.execute(current, storage);
 
         current.end();
@@ -1328,9 +1268,11 @@ main() {
     logical_device.wait();
     main_swapchain.destruct();
 
-    geometry_resource.destruct();
-    main_graphics_pipeline.destruct();
-    set1.destruct();
+    // geometry_resource.destruct();
+    // main_graphics_pipeline.destruct();
+    // set1.destruct();
+
+    pipeline_resource_storage.destruct();
     viking_room_texture.destruct();
     test_model.destruct();
     model_storages.destruct();
