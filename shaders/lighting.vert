@@ -19,6 +19,10 @@ struct point_light {
     vec4 specular;
 };
 
+layout(buffer_reference, scalar) buffer ObjectsTable {
+    mat4 models[];
+};
+
 layout(buffer_reference, scalar) buffer readonly SceneUniforms {
     mat4 view;
     mat4 proj;
@@ -35,6 +39,10 @@ layout(buffer_reference, scalar) buffer readonly PointLightsUniforms {
 };
 
 layout(push_constant) uniform Constants {
+    int diffuse_idx;
+    int specular_idx;
+    int matrix_index;
+    ObjectsTable models_addr;
     SceneUniforms scene_addr;
     PointLightsUniforms lighting_addr;
 } push_const;

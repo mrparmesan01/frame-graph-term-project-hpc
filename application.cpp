@@ -357,12 +357,15 @@ main() {
     pipeline_resource_storage.emplace_pipeline<sizeof(push_constant_data)>("mesh", formats, surface_properties.format.format, depth_format, shader_sources, vertex_attributes, set1_layout,  gbuffer_blend_attachments);
 
 
-
+    // light_push_data push = {
+    //     .diffuse_index = material_table[p_entity.name().c_str()].diffuse_idx,
+    //     .specular_index = material_table[p_entity.name().c_str()].specular_idx,
+    //     .model_matrix_id = model_storages.get_index(p_entity.name().c_str()),
+    //     .model_matrices_addr = objects_table.get_device_address(),
+    //     .scene_addr = scene_buf.get_device_address(),
+    //     .lighting_addr = light_buf.get_device_address(),
+    // };
     // Lighting Pipeline
-    struct light_push_data {
-        uint64_t scene_addr=0;
-        uint64_t lighting_addr=0;
-    };
 
     std::array<vk::shader_source, 2> light_shaders = {
         vk::shader_source{
@@ -467,6 +470,15 @@ main() {
       vk::image_usage::color_attachment_bit | vk::image_usage::sampled_bit | vk::image_usage::transfer_src_bit,
       vk::image_layout::undefined);
 
+    resource_id environment_output_image = storage.add_image(
+        "Environment_output_image",
+        width,
+        height,
+        static_cast<vk::format>(surface_properties.format.format),
+        vk::memory_property::device_local_bit,
+        vk::image_usage::color_attachment_bit | vk::image_usage::sampled_bit,
+        vk::image_layout::undefined);
+
     // Handle Scene Uniforms
     resource_id scene_uniforms = storage.add_buffer<scene_ubo>(
       "scene_uniforms",
@@ -509,9 +521,6 @@ main() {
         vk::memory_property::host_visible_bit |
           vk::memory_property::host_coherent_bit,
         vk::buffer_usage::storage_buffer_bit);
-    
-    std::array<resource_id, 3> gbuffer_writes = { gbuffer_albedo, gbuffer_normals,
-                                                  gbuffer_depth_stencil };
 
     // Setting up Scene Uniforms
     flecs::world registry;
@@ -635,29 +644,6 @@ main() {
     glm::mat4 projection = glm::mat4(1.f);
     glm::mat4 view = glm::mat4(1.f);
 
-    /**
-     * @brief Declares resource_write for transitioning image layouts
-     * 
-     * gbuffer_write_usage: Describes how each resource in this pass so the frame_graph can autogenerate
-     * image layout transitions and pipeline barriers. (any written omitted defaults here to color_attachment_write).
-     * 
-     */
-    std::array<resource_write, 3> gbuffer_writes_usages = {
-        resource_write{
-            .id = gbuffer_albedo,
-            .usage = resource_usage::color_attachment_write,
-        },
-        resource_write{
-            .id = gbuffer_normals,
-            .usage = resource_usage::color_attachment_write,
-        },
-        resource_write{
-            .id = gbuffer_depth_stencil,
-            .usage = resource_usage::depth_stencil_write,
-        },
-    };
-
-
     // Setting up point lights
     // TODO: Move this to emplace_pass("lighing_pass", ...);
     uint32_t index = 0;
@@ -689,6 +675,31 @@ main() {
     uint32_t stage_mask = vertex_mask | fragment_mask;
     vk::shader_stage stage = static_cast<vk::shader_stage>(stage_mask);
 
+    std::array<resource_id, 3> gbuffer_writes = { gbuffer_albedo, gbuffer_normals,
+                                                  gbuffer_depth_stencil };
+
+    /**
+     * @brief Declares resource_write for transitioning image layouts
+     * 
+     * gbuffer_write_usage: Describes how each resource in this pass so the frame_graph can autogenerate
+     * image layout transitions and pipeline barriers. (any written omitted defaults here to color_attachment_write).
+     * 
+     */
+    std::array<resource_write, 3> gbuffer_writes_usages = {
+        resource_write{
+            .id = gbuffer_albedo,
+            .usage = resource_usage::color_attachment_write,
+        },
+        resource_write{
+            .id = gbuffer_normals,
+            .usage = resource_usage::color_attachment_write,
+        },
+        resource_write{
+            .id = gbuffer_depth_stencil,
+            .usage = resource_usage::depth_stencil_write,
+        },
+    };
+
     /**
      * @brief Declares GBuffer Pass
      * 
@@ -704,6 +715,7 @@ main() {
       gbuffer_writes,
       // std::views::single(gbuffer_write_usage),
       gbuffer_writes_usages,
+      {},
       [&](vk::command_buffer p_command, resource_storage& p_storage) {
           auto albedo_opt = p_storage.get_image("GBuffer_albedo");
           auto depth_opt = p_storage.get_image("GBuffer_depth_stencil");
@@ -777,7 +789,7 @@ main() {
                       .diffuse_index =
                         material_table[p_entity.name().c_str()].diffuse_idx,
                       .specular_index = material_table[p_entity.name().c_str()].specular_idx,
-                      .model_matrix_id =
+                      .matrix_index =
                         model_storages.get_index(p_entity.name().c_str()),
                       .scene_ubo_addr = p_storage.get_buffer("scene_uniforms")->get_device_address(),
                       .model_matrices_addr = objects_table.get_device_address(),
@@ -823,10 +835,11 @@ main() {
           }
       });
 
-    std::array<resource_id, 3> lighting_reads = { 
+    std::array<resource_id, 4> lighting_reads = { 
         gbuffer_albedo,
-        gbuffer_depth_stencil,
         gbuffer_normals,
+        gbuffer_depth_stencil,
+        environment_output_image,
     };
     std::array<resource_id, 1> lighting_writes = { lighting_output_image, };
 
@@ -834,14 +847,15 @@ main() {
         resource_write{
             .id = lighting_output_image,
             .usage = resource_usage::color_attachment_write,
-            // .usage = resource_usage::transfer_src,
         },
     };
+    flecs::query<> meshes = registry.query_builder<mesh_source, transform>().build();
     render_graph.emplace_pass(
       "Lighting_pass",
       lighting_reads,
       lighting_writes,
       lighting_usages,
+      {},
       [&](vk::command_buffer p_command, resource_storage& p_storage) {
         auto light_image_opt = p_storage.get_image("Lighting_output_image");
         auto light_pipeline_opt = pipeline_resource_storage.get("light");
@@ -875,6 +889,8 @@ main() {
         light_pipeline.bind(p_command);
         auto scene_buf_opt = p_storage.get_buffer("scene_uniforms");
         auto light_buf_opt = p_storage.get_buffer("scene_point_lights");
+        std::optional<vk::dyn::buffer> objects_table_opt = p_storage.get_buffer("ObjectsTable");
+        auto objects_table = objects_table_opt.value();
         auto scene_buf = scene_buf_opt.value();
         auto light_buf = light_buf_opt.value();
 
@@ -883,12 +899,28 @@ main() {
             VK_PIPELINE_BIND_POINT_GRAPHICS,
             std::views::single(static_cast<VkDescriptorSet>(pipeline_resource_storage.get_descriptor("light").value())));
 
-        light_push_data data = {
-            .lighting_addr = light_buf.get_device_address(),
-            .scene_addr = scene_buf.get_device_address(),
-        };
-        light_pipeline.push_constant<light_push_data>(
-            p_command, data, stage, 0);
+        meshes.each([&](flecs::entity p_entity) {
+            const transform* t = p_entity.get<transform>();
+            const mesh_source* src = p_entity.get<mesh_source>();
+            light_push_data push = {
+                .diffuse_index = material_table[p_entity.name().c_str()].diffuse_idx,
+                .specular_index = material_table[p_entity.name().c_str()].specular_idx,
+                .matrix_index = model_storages.get_index(p_entity.name().c_str()),
+                .matrices_addr = objects_table.get_device_address(),
+                .scene_addr = scene_buf.get_device_address(),
+                .lighting_addr = light_buf.get_device_address(),
+            };
+
+            light_pipeline.push_constant<light_push_data>(p_command, push, stage, 0);
+
+        });
+
+        // light_push_data data = {
+        //     .scene_addr = scene_buf.get_device_address(),
+        //     .lighting_addr = light_buf.get_device_address(),
+        // };
+        // light_pipeline.push_constant<light_push_data>(
+        //     p_command, data, stage, 0);
 
         vkCmdDraw(p_command, 3, 1, 0, 0);
         p_command.end_rendering();
@@ -897,21 +929,27 @@ main() {
     vk::sample_image* swapchain_img = nullptr;
     vk::sample_image* swapchain_depth_img = nullptr;
 
-    std::array<resource_id, 1> environment_writes = {gbuffer_albedo};
-    render_graph.emplace_pass("environment_pass", {}, environment_writes, {}, [&](vk::command_buffer p_command, resource_storage& p_storage){
+    std::array<resource_id, 1> environment_writes = {environment_output_image};
+    std::array<resource_write, 1> environment_usages = {
+        resource_write{
+            .id = environment_output_image,
+            .usage = resource_usage::color_attachment_write,
+        },
+    };
+    render_graph.emplace_pass("environment_pass", {}, environment_writes, environment_usages, {}, [&](vk::command_buffer p_command, resource_storage& p_storage){
 
-        auto albedo_opt = p_storage.get_image("GBuffer_albedo");
+        auto environment_output_image_opt = p_storage.get_image("Environment_output_image");
         auto depth_opt = p_storage.get_image("GBuffer_depth_stencil");
         environment.current_command(p_command);
-        if(!albedo_opt and !depth_opt) {
+        if(!environment_output_image_opt and !depth_opt) {
             return;
         }
 
-        auto albedo = albedo_opt.value();
+        auto environment_image = environment_output_image_opt.value();
         auto depth = depth_opt.value();
 
         vk::rendering_attachment color_render_attachment = {
-            .image_view = albedo.image_view(),
+            .image_view = environment_image.image_view(),
             .layout = vk::image_layout::color_optimal,
             .load = vk::attachment_load::load,
             .store = vk::attachment_store::store,
@@ -956,18 +994,26 @@ main() {
     the lighting pass): GBuffer -> Lighting -> Final Output
 
     */
-    std::array<resource_id, 1> final_output_writes = {lighting_output_image};
     std::array<resource_id, 1> present_reads = { lighting_output_image };
 
     resource_write final_output_write_usage = {
         .id = lighting_output_image,
         .usage = resource_usage::transfer_src,
     };
+
+    std::array<resource_write, 1> final_output_reads = {
+        resource_write{
+            .id = lighting_output_image,
+            .usage = resource_usage::transfer_src,
+        },
+    };
+
     render_graph.emplace_pass(
       "Final Output",
       present_reads,
-      final_output_writes,
-      std::views::single(final_output_write_usage),
+      {},
+      {},
+      final_output_reads,
       [&](vk::command_buffer p_command, resource_storage& p_storage) {
           if (swapchain_img == nullptr and swapchain_depth_img == nullptr) {
               return;

@@ -25,10 +25,19 @@ export {
     struct push_constant_data {
         uint32_t diffuse_index = 0;
         uint32_t specular_index = 0;
-        uint32_t model_matrix_id = 0;
+        uint32_t matrix_index = 0;
         uint64_t scene_ubo_addr = 0;
         uint64_t model_matrices_addr = 0;
         uint64_t scene_lighting_addr = 0;
+    };
+
+    struct light_push_data {
+        uint32_t diffuse_index=0;
+        uint32_t specular_index=0;
+        uint32_t matrix_index;
+        uint64_t matrices_addr=0;
+        uint64_t scene_addr=0;
+        uint64_t lighting_addr=0;
     };
 
     struct scene_ubo {

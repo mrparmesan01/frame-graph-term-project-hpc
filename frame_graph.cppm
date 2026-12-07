@@ -112,7 +112,7 @@ public:
      * @param p_callback is called via `frame_graph::execute` which takes in the current command buffer and resource_storage.
      * @return pass_id which is the assigned ID for every new pass created via the `emplace_pass` API.
      */
-    pass_id emplace_pass(std::string_view p_name, std::span<resource_id> p_reads, std::span<resource_id> p_writes, std::span<const resource_write> p_write_description, const std::function<void(vk::command_buffer, resource_storage&)>& p_callback) {
+    pass_id emplace_pass(std::string_view p_name, std::span<resource_id> p_reads, std::span<resource_id> p_writes, std::span<const resource_write> p_write_description, std::span<const resource_write> p_read_descriptions, const std::function<void(vk::command_buffer, resource_storage&)>& p_callback) {
         pass_id id = m_current_pass_id++;
         m_name_to_id_table[p_name] = id;
         pass_description desc = {p_name, id, {p_reads.data(), p_reads.size()}, {p_writes.data(), p_writes.size()}};
@@ -120,6 +120,10 @@ public:
         m_passes.emplace_back(desc);
         for (const auto& write_desc : p_write_description) {
             m_pass_write_usage[id][write_desc.id] = write_desc.usage;
+        }
+
+        for(const auto& read_desc : p_read_descriptions) {
+            m_pass_read_usage[id][read_desc.id] = read_desc.usage;
         }
         m_execute_commands.emplace(id, p_callback);
         return id;
@@ -361,16 +365,21 @@ public:
             const auto& pass = m_passes[pass_idx];
 
             for(const auto& read : pass.reads) {
-                emit_transition(pass, read, resource_usage::fragment_shader_sample);
+                resource_usage read_usage = resource_usage::fragment_shader_sample;
+                if(m_pass_read_usage.contains(pass.id) and m_pass_read_usage.at(pass.id).contains(read)) {
+                    read_usage = m_pass_read_usage.at(pass.id).at(read);
+                }
+                emit_transition(pass, read, read_usage);
             }
 
             for(const auto& write : pass.writes) {
-                resource_usage usage = resource_usage::color_attachment_write;
+                resource_usage write_usage = resource_usage::color_attachment_write;
+
                 if (m_pass_write_usage.contains(pass.id) &&
                     m_pass_write_usage.at(pass.id).contains(write)) {
-                    usage = m_pass_write_usage.at(pass.id).at(write);
+                    write_usage = m_pass_write_usage.at(pass.id).at(write);
                 }
-                emit_transition(pass, write, usage);
+                emit_transition(pass, write, write_usage);
             }
         }
 
@@ -484,6 +493,7 @@ private:
     std::unordered_map<pass_id, std::vector<pass_barrier>> m_prepass_barriers;
 
     std::unordered_map<pass_id, std::unordered_map<resource_id, resource_usage>> m_pass_write_usage;
+    std::unordered_map<pass_id, std::unordered_map<resource_id, resource_usage>> m_pass_read_usage;
     std::unordered_map<resource_id, enum vk::image_layout> m_last_emitted_layouts;
 };
 
