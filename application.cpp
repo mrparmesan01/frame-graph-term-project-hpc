@@ -576,7 +576,7 @@ main() {
     });
 
     viking_room.set<point_light_ubo>({
-        .color = glm::vec4(glm::vec3(1.f), 15.f),
+        .color = glm::vec4(glm::vec3(1.f), 1.f),
         // .attenuation = 35.f,
     });
 
@@ -624,7 +624,7 @@ main() {
 
     });
     point_light1.set<point_light_ubo>({
-
+        .color = glm::vec4(glm::vec3(1.f), 5.f),
     });
 
     flecs::query<> all_meshes =
@@ -647,6 +647,13 @@ main() {
 
 
     environment_map environment(logical_device, physical_device, "asset_samples/monkstown_castle_4k.hdr", surface_properties.format.format, depth_format);
+    // std::array<float, 4> black_color = { 0.f, 0.f, 0.f, 0.f };
+    // environment_map environment = environment_map(logical_device,
+    //                               physical_device,
+    //                               black_color,
+    //                               vk::image_extent{ .width = 1, .height = 1 },
+    //                               surface_properties.format.format,
+    //                               depth_format);
 
     std::vector<VkDrawIndexedIndirectCommand> indirect_commands;
     std::vector<gpu_draw_info> draw_infos;
@@ -656,28 +663,6 @@ main() {
 
     // Setting up point lights
     // TODO: Move this to emplace_pass("lighing_pass", ...);
-    uint32_t index = 0;
-
-    scene_lighting scene_point_lights{};
-
-    flecs::query<point_light_ubo> all_point_lights = registry.query_builder<point_light_ubo>().build();
-    auto point_lights_size = all_point_lights.count();
-
-    all_point_lights.each([&index, &scene_point_lights, point_lights_size](flecs::entity p_entity, point_light_ubo& p_point_light){
-
-        // Dont add any more point lights since our max is 1000 point lights in a given scene
-        if(index >= point_lights_size) {
-            return;
-        }
-
-        const transform* t = p_entity.get<transform>();
-        p_point_light.position = glm::vec4(t->position, 1.f);
-
-        scene_point_lights.point_lights[index] = p_point_light;
-        index++;
-    });
-
-    scene_point_lights.num_lights = index;
 
     uint32_t format = static_cast<uint32_t>(surface_properties.format.format);
     uint32_t vertex_mask = static_cast<uint32_t>(vk::shader_stage::vertex);
@@ -869,6 +854,34 @@ main() {
       [&](vk::command_buffer p_command, resource_storage& p_storage) {
         auto light_image_opt = p_storage.get_image("Lighting_output_image");
         auto light_pipeline_opt = pipeline_resource_storage.get("light");
+        std::optional<vk::dyn::buffer> lighting_uniforms_opt = storage.get_buffer("scene_point_lights");
+
+        uint32_t index = 0;
+
+        scene_lighting scene_point_lights{};
+
+        flecs::query<point_light_ubo> all_point_lights = registry.query_builder<point_light_ubo>().build();
+        auto point_lights_size = all_point_lights.count();
+
+        all_point_lights.each([&index, &scene_point_lights, point_lights_size](flecs::entity p_entity, point_light_ubo& p_point_light){
+
+            // Dont add any more point lights since our max is 1000 point lights in a given scene
+            if(index >= point_lights_size) {
+                return;
+            }
+
+            const transform* t = p_entity.get<transform>();
+            p_point_light.position = glm::vec4(t->position, 1.f);
+
+            scene_point_lights.point_lights[index] = p_point_light;
+            index++;
+        });
+
+        scene_point_lights.num_lights = index;
+
+        if(lighting_uniforms_opt) {
+            lighting_uniforms_opt->transfer<scene_lighting>(std::views::single(scene_point_lights));
+        }
 
 
         if(!light_image_opt and !light_pipeline_opt) {
@@ -1470,11 +1483,6 @@ main() {
         scene_data.camera_pos = camera_position;
         std::optional<vk::dyn::buffer> scene_optional = storage.get_buffer("scene_uniforms");
         scene_optional->transfer<scene_ubo>(std::views::single(scene_data));
-        std::optional<vk::dyn::buffer> lighting_uniforms_opt = storage.get_buffer("scene_point_lights");
-        
-        if(lighting_uniforms_opt.has_value()) {
-        lighting_uniforms_opt->transfer<scene_lighting>(std::views::single(scene_point_lights));
-        }
 
         // Perform Late Update Operation (ignore)
         // current.bind_descriptors(

@@ -36,9 +36,9 @@ layout(buffer_reference, scalar) buffer readonly SceneUniforms {
 const int max_point_lights = 1000;
 layout(buffer_reference, scalar) buffer readonly PointLightsUniforms {
     int num_lights;
-    int pad_0;
-    int pad_1;
-    int pad_2;
+    int pad_0; // 4
+    int pad_1; // 8
+    int pad_2; // 12
     point_light point_lights[max_point_lights];
 };
 

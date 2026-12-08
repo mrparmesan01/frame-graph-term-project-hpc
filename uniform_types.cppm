@@ -79,7 +79,7 @@ export {
             quaternion = from_quat(rotation);
         }
     };
-
+    
     // Uniforms for point lights
     struct point_light_ubo {
         glm::vec4 position; // provided by transform struct btw
@@ -89,9 +89,9 @@ export {
         float linear = 1.f;
         float quadratic = 1.f;
 
-        glm::vec3 ambient{1.f};
-        glm::vec3 diffuse{1.f};
-        glm::vec3 specular{1.f};
+        glm::vec4 ambient{1.f};
+        glm::vec4 diffuse{1.f};
+        glm::vec4 specular{1.f};
     };
 
     struct scene_lighting {
