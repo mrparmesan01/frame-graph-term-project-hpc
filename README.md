@@ -1,10 +1,26 @@
 # Frame Graph
 
-
 This is an implementation that will initially be used to do performance analysis for the CSC746 - High-Performance Computing class.
 
 
 While also be used for the Atlas Engine. Which is a game engine I am building concurrent to taking this class.
+
+## About this Project
+Uses modern C++ with native modules support. Leverages Conan the C++ package manager to manage dependencies. While using the development environment setup from the engine3d-dev organization.
+
+## Getting Started
+
+Before building this project, go to the **getting started** page at the [link](https://engine3d-dev.github.io/0.1/getting_started/).
+
+Which will go over how to set up Conan, LLVM Toolchain, and any additional platform-specific setup.
+
+
+## Build Instructions
+
+To build this project do the following commands:
+
+For Debug: `conan build . -pr windowsx86_64 -b missing -s build_type=Debug` \\
+For Release: `conan build . -pr windowsx86_64 -b missing -s build_type=Debug`
 
 ## Case Study
 
