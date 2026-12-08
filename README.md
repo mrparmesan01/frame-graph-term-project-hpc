@@ -10,7 +10,7 @@ Uses modern C++ with native modules support. Leverages Conan the C++ package man
 
 ## Getting Started
 
-Before building this project, go to the **getting started** page at the [link](https://engine3d-dev.github.io/0.1/getting_started/).
+Before building this project, go to the **getting started** page at this [link](https://engine3d-dev.github.io/0.1/getting_started/).
 
 Which will go over how to set up Conan, LLVM Toolchain, and any additional platform-specific setup.
 
@@ -19,7 +19,8 @@ Which will go over how to set up Conan, LLVM Toolchain, and any additional platf
 
 To build this project do the following commands:
 
-For Debug: `conan build . -pr windowsx86_64 -b missing -s build_type=Debug` \\
+For Debug: `conan build . -pr windowsx86_64 -b missing -s build_type=Debug`
+
 For Release: `conan build . -pr windowsx86_64 -b missing -s build_type=Debug`
 
 ## Case Study
