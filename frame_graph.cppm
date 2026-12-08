@@ -339,7 +339,7 @@ public:
             }
 
             resource_barrier barrier = next_barrier;
-#define OVERLAP_BARRIERS
+// #define OVERLAP_BARRIERS
 #ifdef OVERLAP_BARRIERS
             barrier.src_stage = vk::v2::pipeline_stage_flags::all_commands_bit;
             barrier.src_access = vk::v2::access_flags::memory_read_bit | vk::v2::access_flags::memory_write_bit;
@@ -384,8 +384,7 @@ public:
         }
 
     }
-
-
+    
 private:
     [[nodiscard]] constexpr resource_barrier make_initial_layout(enum vk::image_layout p_layout) const {
         using pipeline_stage_flags = vk::v2::pipeline_stage_flags;

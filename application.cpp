@@ -398,7 +398,7 @@ main() {
                 .binding = 1,
                 .stage = vk::shader_stage::fragment,
             },
-            .descriptor_count = max_descriptors,
+            .descriptor_count = 1,
             .flags = vk::descriptor_bind_flags::partially_bound_bit | vk::descriptor_bind_flags::update_after_bind,
         },
     };
@@ -961,7 +961,7 @@ main() {
         vk::rendering_attachment color_render_attachment = {
             .image_view = environment_image.image_view(),
             .layout = vk::image_layout::color_optimal,
-            .load = vk::attachment_load::load,
+            .load = vk::attachment_load::clear,
             .store = vk::attachment_store::store,
             .clear_values = clear_color
         };
