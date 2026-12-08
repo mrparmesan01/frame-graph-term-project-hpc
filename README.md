@@ -1,53 +1,57 @@
 # Frame Graph
 
-This is an implementation that will initially be used to do performance analysis for the CSC746 - High-Performance Computing class.
-
-
-While also be used for the Atlas Engine. Which is a game engine I am building concurrent to taking this class.
+Custom Vulkan render/frame graph implementation developed initially for performance analysis in **CSC746 (High-Performance Computing)**.
 
 ## About this Project
-Uses modern C++ with native modules support. Leverages Conan the C++ package manager to manage dependencies. While using the development environment setup from the engine3d-dev organization.
+
+Written in modern C++ using C++20 modules with the dependencies managed via **Conan**.
 
 ## Getting Started
 
-Before building this project, go to the **getting started** page at this [link](https://engine3d-dev.github.io/0.1/getting_started/).
-
-Which will go over how to set up Conan, LLVM Toolchain, and any additional platform-specific setup.
+Before building this project, review the [Getting Started guide](https://engine3d-dev.github.io/0.1/getting_started/).
 
 
 ## Build Instructions
 
-To build this project do the following commands:
+Run the appropriate Conan commands for your target configuration:
 
-For Debug: `conan build . -pr windowsx86_64 -b missing -s build_type=Debug`
+For **Debug**:
 
-For Release: `conan build . -pr windowsx86_64 -b missing -s build_type=Debug`
+```bash
+conan build . -pr windowsx86_64 -b missing -s build_type=Debug
+```
+
+For **Release**:
+
+```bash
+conan build . -pr windowsx86_64 -b missing -s build_type=Release
+```
+
 
 ## Case Study
 
-Render graphs are quite a significant big portion of AAA rendering systems (blender, houdini, etc). The case study here is these graphs have to be optimized and reduce certain dataflows while also being frame-sensitive.
+Render graphs are core systems in modern rendering systems such as Blender and Houdini, where execution must stay frame-sensitive while minimizing redundant data movement and resource overhead.
 
-One of the things I have wanted to test is where events that can be causes of bottlenecks occur at the GPU hardware level. Therefore, implementing a render graph myself and evaluating using NVidia NSight to help profile when these events occur.
+This project investigates where GPU hardware bottlenecks arise during graph execution. By implementing this frame graph directly profiling with **NVidia NSight Graphics**, this study aims to pinpoint when and why stalls or scheduling overhead occur at the hardware level.
 
 ## How does Render Graphs work?
 
-To summarize the flow of a render graph using a basic exmaple. Here is how it would go:
+At a high level, each frame passes through 5 stages:
 
 ```
-1.) Analyze Dependencies
-2.) Build the DAG
-3.) Barrier Synchronization
-4.) Generate GPU Commands
-5.) Execute commands over to the GPU
+1.) Analyze Dependencies:  Logical analyzing of pass inputs, outputs, any additional usage dependencies.
+2.) Build the DAG: Ordering passes and execution order for task execution.
+3.) Barrier Synchronization: Instructions for performing pipeline barrers and resolving them during GPU execution.
+4.) Generate GPU Commands: Recording command buffers for each scheduled pass.
+5.) Execute commands on the GPU: Submitting recorded commands via GPU queue.
 ```
 
 ## Implementation
 
-I am using Vulkan to perform GPU operations. So, regarding the code in this repository will be using Vulkan as it allows me to have a agnostic API that I can run on both of my machine Windows and Mac.
+The implementation uses Vulkan to maintain a single graphics API across development machines on Windows and M-series architectures for Apple MacOS's.
 
 ## Performance Metrics for Hardware Profiling
 
-One of the things I began asking is what performance metrics do I want to consider as part of my case study. This would be synchronization, analyzing render target dependencies, and when stalling occurs on GPU hardware.
+One of the key metrics targeted for hardware profiling include:
 
-- `GPU Stalling` (and Synchronization): This metric is useful because when performing synchronization via Vulkan's **pipeline barriers**. This essentially will tell the GPU to stop until all necessary dependencies have finished just before executing. This is something I would like to evaluate if this causes the GPU to stall.
-- `Render Target Dependencies`: During each frame, if for any reason the dependencies within the graph change before the next frame. Whether the user decides to disbale tonemapping, etc. Then that is going to be re-evaluated and building the DAG. Before synchronization and executing onto the GPU. Analyzing how this can be effecting each frame can be useful for evaluting in milliseconds, the cause of frame instability.
+* GPU Stalling & Synchronization: Evaluating how Vulkan pipeline barriers constrain execution -- waiting for prior dependencies to complete -- and measuring whether overly conservative or misplaced barriers cause GPU stalls.
