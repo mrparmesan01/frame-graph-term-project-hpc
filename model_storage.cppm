@@ -28,8 +28,8 @@ export {
         ~model_storage() = default;
 
 
-        void add_model(std::string_view p_name, const std::filesystem::path& p_path) {
-            obj_model model(p_path, m_device, m_physical);
+        void add_model(std::string_view p_name, const std::filesystem::path& p_path, bool p_flip) {
+            obj_model model(p_path, m_device, m_physical, p_flip);
             if(!model.loaded()) {
                 std::println("Path: {}  failed to load!", p_path.string());
             }

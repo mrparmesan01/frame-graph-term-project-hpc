@@ -27,6 +27,7 @@ target_sources(${PROJECT_NAME} PUBLIC
     TYPE CXX_MODULES
     FILES
     resource_storage.cppm
+    pipeline_storage.cppm
     vk_utilities.cppm
     vertex.cppm
     image.cppm

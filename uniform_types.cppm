@@ -23,10 +23,21 @@ export {
 
     // TEMP DEF: Will remove to add lighting eventually
     struct push_constant_data {
-        uint32_t texture_index = 0;
-        uint32_t model_matrix_id = 0;
+        uint32_t diffuse_index = 0;
+        uint32_t specular_index = 0;
+        uint32_t matrix_index = 0;
         uint64_t scene_ubo_addr = 0;
         uint64_t model_matrices_addr = 0;
+        // uint64_t scene_lighting_addr = 0;
+    };
+
+    struct light_push_data {
+        uint32_t diffuse_index=0;
+        uint32_t specular_index=0;
+        uint32_t matrix_index;
+        uint64_t matrices_addr=0;
+        uint64_t scene_addr=0;
+        uint64_t lighting_addr=0;
     };
 
     struct scene_ubo {
@@ -68,7 +79,7 @@ export {
             quaternion = from_quat(rotation);
         }
     };
-
+    
     // Uniforms for point lights
     struct point_light_ubo {
         glm::vec4 position; // provided by transform struct btw
@@ -78,9 +89,9 @@ export {
         float linear = 1.f;
         float quadratic = 1.f;
 
-        glm::vec3 ambient{1.f};
-        glm::vec3 diffuse{1.f};
-        glm::vec3 specular{1.f};
+        glm::vec4 ambient{1.f};
+        glm::vec4 diffuse{1.f};
+        glm::vec4 specular{1.f};
     };
 
     struct scene_lighting {
@@ -95,6 +106,7 @@ export {
         std::string model_path="";
         std::string diffuse_path="";
         std::string specular_path="";
+        bool flip=false;
     };
 
     struct perspective_camera {

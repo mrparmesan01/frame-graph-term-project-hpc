@@ -22,6 +22,8 @@ module;
 #include <vulkan/vulkan.h>
 #endif
 
+#include <glm/glm.hpp>
+
 export module obj_model;
 
 import vk;
@@ -37,7 +39,7 @@ public:
     obj_model() = default;
     obj_model(const std::filesystem::path& p_filename,
               const VkDevice& p_device,
-              const vk::physical_device& p_physical) {
+              const vk::physical_device& p_physical, bool p_flip=false) : m_flip(p_flip) {
         tinyobj::attrib_t attrib;
         std::vector<tinyobj::shape_t> shapes;
         std::vector<tinyobj::material_t> materials;
@@ -98,12 +100,22 @@ public:
                     };
                 }
 
+                // if (index.texcoord_index >= 0) {
+                //     vertex.uv = {
+                //         attrib.texcoords[2 * index.texcoord_index + 0],
+                //         1.0f - attrib.texcoords[2 * index.texcoord_index + 1]
+                //     };
+                // }
+
                 if (index.texcoord_index >= 0) {
-                    vertex.uv = {
-                        attrib.texcoords[2 * index.texcoord_index + 0],
-                        1.0f - attrib.texcoords[2 * index.texcoord_index + 1]
-                    };
+                    const long long uv_base =
+                      static_cast<long long>(index.texcoord_index) * 2;
+                    const float u = attrib.texcoords[uv_base + 0];
+                    const float v = attrib.texcoords[uv_base + 1];
+                    vertex.uv = m_flip ? glm::vec2{ u, 1.0f - v }
+                                       : glm::vec2{ u, v };
                 }
+                
 
                 if (!unique_vertices.contains(vertex)) {
                     unique_vertices[vertex] =
@@ -176,5 +188,6 @@ private:
     uint32_t m_indices_size = 0;
     vk::vertex_buffer m_vertex_buffer{};
     vk::index_buffer m_index_buffer{};
+    bool m_flip=false;
 };
 };

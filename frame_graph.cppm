@@ -26,6 +26,7 @@ import vk;
 import types;
 import resource_storage;
 
+export {
 inline vk::v2::pipeline_stage_flags operator|(vk::v2::pipeline_stage_flags p_lhs,
                                  vk::v2::pipeline_stage_flags p_rhs) {
     // Lets us truncate the underlying type of the enum (class) to allow
@@ -44,10 +45,20 @@ inline vk::v2::access_flags operator|(vk::v2::access_flags p_lhs,
                                         static_cast<T>(p_rhs));
 }
 
+// inline vk::image_aspect_flags operator|(vk::image_aspect_flags p_lhs,
+//                                  vk::image_aspect_flags p_rhs) {
+//     // Lets us truncate the underlying type of the enum (class) to allow
+//     // it to be bitwise OR'd
+//     using T = std::underlying_type_t<vk::image_aspect_flags>;
+//     return static_cast<vk::image_aspect_flags>(static_cast<T>(p_lhs) |
+//                                         static_cast<T>(p_rhs));
+// }
+};
+
 export {
 
 // Enum values to evaluate the use for description for that particular resource
-enum class resource_usage {
+enum class resource_usage : uint8_t {
     color_attachment_write,
     depth_stencil_write,
     depth_stencil_read,
@@ -68,10 +79,10 @@ struct resource_write {
 struct resource_barrier {
     enum vk::image_layout layout = vk::image_layout::undefined;
     vk::v2::pipeline_stage_flags stage_flags = vk::v2::pipeline_stage_flags::top_of_pipe;
-    vk::v2::access_flags access;
+    vk::v2::access_flags access=vk::v2::access_flags::none;
 
     vk::v2::pipeline_stage_flags src_stage = vk::v2::pipeline_stage_flags::top_of_pipe;
-    vk::v2::access_flags src_access;
+    vk::v2::access_flags src_access=vk::v2::access_flags::none;
     bool is_write = false;
 };
 
@@ -101,7 +112,7 @@ public:
      * @param p_callback is called via `frame_graph::execute` which takes in the current command buffer and resource_storage.
      * @return pass_id which is the assigned ID for every new pass created via the `emplace_pass` API.
      */
-    pass_id emplace_pass(std::string_view p_name, std::span<resource_id> p_reads, std::span<resource_id> p_writes, std::span<const resource_write> p_write_description, std::function<void(vk::command_buffer, resource_storage&)> p_callback) {
+    pass_id emplace_pass(std::string_view p_name, std::span<resource_id> p_reads, std::span<resource_id> p_writes, std::span<const resource_write> p_write_description, std::span<const resource_write> p_read_descriptions, const std::function<void(vk::command_buffer, resource_storage&)>& p_callback) {
         pass_id id = m_current_pass_id++;
         m_name_to_id_table[p_name] = id;
         pass_description desc = {p_name, id, {p_reads.data(), p_reads.size()}, {p_writes.data(), p_writes.size()}};
@@ -109,6 +120,10 @@ public:
         m_passes.emplace_back(desc);
         for (const auto& write_desc : p_write_description) {
             m_pass_write_usage[id][write_desc.id] = write_desc.usage;
+        }
+
+        for(const auto& read_desc : p_read_descriptions) {
+            m_pass_read_usage[id][read_desc.id] = read_desc.usage;
         }
         m_execute_commands.emplace(id, p_callback);
         return id;
@@ -324,15 +339,15 @@ public:
             }
 
             resource_barrier barrier = next_barrier;
-#define COARSE_BARRIER
-#ifdef COARSE_BARRIER
+// #define OVERLAP_BARRIERS
+#ifdef OVERLAP_BARRIERS
             barrier.src_stage = vk::v2::pipeline_stage_flags::all_commands_bit;
             barrier.src_access = vk::v2::access_flags::memory_read_bit | vk::v2::access_flags::memory_write_bit;
             barrier.stage_flags = vk::v2::pipeline_stage_flags::all_commands_bit;
             barrier.access = vk::v2::access_flags::memory_read_bit | vk::v2::access_flags::memory_write_bit;
 #else
             barrier.src_stage = hazard_occurrence ? curr_barrier.stage_flags : vk::v2::pipeline_stage_flags::top_of_pipe;
-            barrier.src_access = curr_barrier.is_write ? curr_barrier.access : vk::v2::access_flags{};
+            barrier.src_access = curr_barrier.is_write ? curr_barrier.access : vk::v2::access_flags::none;
 #endif
 
             // Equivalent to doing
@@ -350,22 +365,26 @@ public:
             const auto& pass = m_passes[pass_idx];
 
             for(const auto& read : pass.reads) {
-                emit_transition(pass, read, resource_usage::fragment_shader_sample);
+                resource_usage read_usage = resource_usage::fragment_shader_sample;
+                if(m_pass_read_usage.contains(pass.id) and m_pass_read_usage.at(pass.id).contains(read)) {
+                    read_usage = m_pass_read_usage.at(pass.id).at(read);
+                }
+                emit_transition(pass, read, read_usage);
             }
 
             for(const auto& write : pass.writes) {
-                resource_usage usage = resource_usage::color_attachment_write;
+                resource_usage write_usage = resource_usage::color_attachment_write;
+
                 if (m_pass_write_usage.contains(pass.id) &&
                     m_pass_write_usage.at(pass.id).contains(write)) {
-                    usage = m_pass_write_usage.at(pass.id).at(write);
+                    write_usage = m_pass_write_usage.at(pass.id).at(write);
                 }
-                emit_transition(pass, write, usage);
+                emit_transition(pass, write, write_usage);
             }
         }
 
     }
-
-
+    
 private:
     [[nodiscard]] constexpr resource_barrier make_initial_layout(enum vk::image_layout p_layout) const {
         using pipeline_stage_flags = vk::v2::pipeline_stage_flags;
@@ -377,12 +396,17 @@ private:
                     .layout = p_layout,
                     .stage_flags = pipeline_stage_flags::fragment_shaders_bit,
                     .access = access_flags::shader_read_bit,
+                    .src_stage = pipeline_stage_flags::top_of_pipe,
+                    .src_access = access_flags::none,
                     .is_write = false,
                 };
             default:
                 return {
                     .layout = p_layout,
                     .stage_flags = pipeline_stage_flags::top_of_pipe,
+                    .access = access_flags::none,
+                    .src_stage = pipeline_stage_flags::top_of_pipe,
+                    .src_access = access_flags::none,
                     .is_write = false,
                 };
         }
@@ -420,10 +444,6 @@ private:
             case resource_usage::fragment_shader_sample:
                 // Shader samplers occur in the fragment stages
                 return {
-                    // .layout= vk::image_layout::shader_read_only_optimal,
-                    // .stage_flags = pipeline_stage_flags::transient_bit, // TODO: Change pipeline_stage_flags::blit_bit
-                    // .access = access_flags::shader_read_bit,
-                    // .is_write = false,
                     .layout = vk::image_layout::shader_read_only_optimal,
                     .stage_flags = pipeline_stage_flags::fragment_shaders_bit,
                     .access = access_flags::shader_read_bit,
@@ -433,7 +453,7 @@ private:
                 // Blit/copy source reads
                 return {
                     .layout = vk::image_layout::transfer_src_optimal,
-                    .stage_flags = pipeline_stage_flags::transient_bit, // TODO: Change pipeline_stage_flags::blit_bit
+                    .stage_flags = pipeline_stage_flags::transfer_bit,
                     .access = access_flags::transfer_read_bit,
                     .is_write = false,
                 };
@@ -441,8 +461,8 @@ private:
                 // Blit/copy destination writes
                 return {
                     .layout = vk::image_layout::transfer_dst_optimal,
-                    .stage_flags = pipeline_stage_flags::transient_bit, // TODO: Change pipeline_stage_flags::blit_bit
-                    // .access = ..., // Undefined
+                    .stage_flags = pipeline_stage_flags::transfer_bit,
+                    .access = access_flags::transfer_write_bit,
                     .is_write = true,
                 };
             case resource_usage::present:
@@ -450,7 +470,7 @@ private:
                 return {
                     .layout = vk::image_layout::present_src_khr,
                     .stage_flags = pipeline_stage_flags::bottom_of_pipe,
-                    // .access = ..., // Undefined
+                    .access = access_flags::none,
                     .is_write = true,
                 };
             default:
@@ -472,6 +492,7 @@ private:
     std::unordered_map<pass_id, std::vector<pass_barrier>> m_prepass_barriers;
 
     std::unordered_map<pass_id, std::unordered_map<resource_id, resource_usage>> m_pass_write_usage;
+    std::unordered_map<pass_id, std::unordered_map<resource_id, resource_usage>> m_pass_read_usage;
     std::unordered_map<resource_id, enum vk::image_layout> m_last_emitted_layouts;
 };
 
