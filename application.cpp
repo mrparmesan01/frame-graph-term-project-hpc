@@ -242,11 +242,11 @@ main() {
     // Loading graphics pipeline
     std::array<vk::shader_source, 2> shader_sources = {
         vk::shader_source{
-          .filename = "shaders/test.vert.spv",
+          .filename = "shaders/pbr.vert.spv",
           .stage = vk::shader_stage::vertex,
         },
         vk::shader_source{
-          .filename = "shaders/test.frag.spv",
+          .filename = "shaders/pbr.frag.spv",
           .stage = vk::shader_stage::fragment,
         },
     };
@@ -624,7 +624,7 @@ main() {
 
     });
     point_light1.set<point_light_ubo>({
-        .color = glm::vec4(glm::vec3(1.f), 5.f),
+        .color = glm::vec4(glm::vec3(1.f), 15.f),
     });
 
     flecs::query<> all_meshes =
@@ -1169,7 +1169,6 @@ main() {
                 return;
             }
 
-            std::println("{}: src->flip = {}", src->model_path, src->flip);
             model_storages.add_model(p_entity.name().c_str(),
                                      std::filesystem::path(src->model_path), src->flip);
             model_storages.write_model(p_entity.name().c_str(), *t);
