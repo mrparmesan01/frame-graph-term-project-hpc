@@ -13,7 +13,6 @@ vec2 SampleEquirectangular(vec3 v) {
     vec2 uv = vec2(atan(direction.z, direction.x), asin(y));
     uv *= invAtan;
     uv += 0.5;
-    uv.y = 1.0 - uv.y;
     return uv;
 }
 
