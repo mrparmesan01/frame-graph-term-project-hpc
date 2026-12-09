@@ -5,24 +5,22 @@ layout(location = 0) out vec4 out_Color;
 
 layout(set = 0, binding = 1) uniform sampler2D cubeSampler;
 
-const vec2 invAtan = vec2(0.15915494, 0.31830989);
+const vec2 invAtan = vec2(0.1591, 0.3183);
 
-vec2 SampleEquirectangular(vec3 v) {
+vec2
+SampleEquirectangular(vec3 v) {
     vec3 direction = normalize(v);
-    float y = clamp(direction.y, -1.0, 1.0);
-    vec2 uv = vec2(atan(direction.z, direction.x), asin(y));
+
+    vec2 uv = vec2(atan(direction.z, direction.x), asin(direction.y));
     uv *= invAtan;
     uv += 0.5;
     return uv;
 }
 
-void main() {
+void
+main() {
     vec2 uv = SampleEquirectangular(fragDirectionCoords);
-    vec3 color = textureLod(cubeSampler, uv, 0.0).rgb;
-
-    color = max(color, vec3(0.0));
+    vec3 color = max(texture(cubeSampler, uv).rgb, vec3(0.0));
     color = color / (color + vec3(1.0));
-    color = pow(color, vec3(1.0 / 2.2));
-
     out_Color = vec4(color, 1.0);
 }

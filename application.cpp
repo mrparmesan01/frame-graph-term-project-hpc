@@ -314,11 +314,6 @@ main() {
         .descriptor_counts = std::views::single(max_descriptors),
     };
 
-    std::array<uint32_t, 2> formats = {
-        static_cast<uint32_t>(surface_properties.format.format),
-        static_cast<uint32_t>(vk::format::r16g16b16a16_sfloat),
-    };
-
     std::array<vk::color_blend_attachment_state, 1> light_blend_attachments = {
         vk::color_blend_attachment_state{},
     };
@@ -353,6 +348,22 @@ main() {
               vk::color_component::blue | vk::color_component::alpha,
           },
       };
+
+    // GBuffer uses the mesh pipeline
+    // GBuffer processes two resources albedo and normals; therefore has two
+    // elements with two color blend states When there are more then one color
+    // blend states the same amount of count as resources processed. This is
+    // where you have to specify the formats of each of those resources
+    // accordingly. To be consistent in this case, we are specifying two
+    // resources for the GBuffer. These formats must also be consistent with the
+    // format specified as they were constructed via resource_storage or else
+    // you will get some weird looking pixels when rendering your scene.
+    std::array<uint32_t, 2> formats = {
+        static_cast<uint32_t>(
+          surface_properties.format.format), // format for albedod
+        static_cast<uint32_t>(
+          surface_properties.format.format), // format for normals
+    };
     pipeline_resource_storage.emplace_pipeline<sizeof(push_constant_data)>(
       "mesh",
       formats,
@@ -362,17 +373,6 @@ main() {
       vertex_attributes,
       set1_layout,
       gbuffer_blend_attachments);
-
-    // light_push_data push = {
-    //     .diffuse_index = material_table[p_entity.name().c_str()].diffuse_idx,
-    //     .specular_index =
-    //     material_table[p_entity.name().c_str()].specular_idx,
-    //     .model_matrix_id = model_storages.get_index(p_entity.name().c_str()),
-    //     .model_matrices_addr = objects_table.get_device_address(),
-    //     .scene_addr = scene_buf.get_device_address(),
-    //     .lighting_addr = light_buf.get_device_address(),
-    // };
-    // Lighting Pipeline
 
     std::array<vk::shader_source, 2> light_shaders = {
         vk::shader_source{
@@ -417,8 +417,11 @@ main() {
         .descriptor_counts = std::views::single(1u),
     };
 
-    std::array<uint32_t, 1> light_formats = { static_cast<uint32_t>(
-      surface_properties.format.format) };
+    // Lighting pipeline is used by the lighting pass specifically
+    // This means
+    std::array<uint32_t, 1> light_formats = {
+        static_cast<uint32_t>(surface_properties.format.format),
+    };
     pipeline_resource_storage.emplace_pipeline<sizeof(light_push_data)>(
       "light",
       light_formats,
@@ -479,7 +482,8 @@ main() {
       "GBuffer_normals",
       width,
       height,
-      vk::format::r16g16b16a16_sfloat,
+      //   vk::format::r16g16b16a16_sfloat,
+      static_cast<vk::format>(surface_properties.format.format),
       vk::memory_property::device_local_bit,
       vk::image_usage::color_attachment_bit | vk::image_usage::sampled_bit,
       vk::image_layout::undefined);
@@ -490,6 +494,7 @@ main() {
       width,
       height,
       static_cast<vk::format>(surface_properties.format.format),
+      //   vk::format::r16g16b16a16_sfloat,
       vk::memory_property::device_local_bit,
       // vk::image_usage::color_attachment_bit | vk::image_usage::sampled_bit,
       vk::image_usage::color_attachment_bit | vk::image_usage::sampled_bit |
@@ -501,6 +506,7 @@ main() {
       width,
       height,
       static_cast<vk::format>(surface_properties.format.format),
+      //   vk::format::r16g16b16a16_sfloat,
       vk::memory_property::device_local_bit,
       vk::image_usage::color_attachment_bit | vk::image_usage::sampled_bit |
         vk::image_usage::transfer_src_bit,
@@ -664,16 +670,9 @@ main() {
 
     environment_map environment(logical_device,
                                 physical_device,
-                                "asset_samples/monkstown_castle_4k.hdr",
+                                "asset_samples/ferndale_studio_05_4k.hdr",
                                 surface_properties.format.format,
                                 depth_format);
-    // std::array<float, 4> black_color = { 0.f, 0.f, 0.f, 0.f };
-    // environment_map environment = environment_map(logical_device,
-    //                               physical_device,
-    //                               black_color,
-    //                               vk::image_extent{ .width = 1, .height = 1
-    //                               }, surface_properties.format.format,
-    //                               depth_format);
 
     std::vector<VkDrawIndexedIndirectCommand> indirect_commands;
     std::vector<gpu_draw_info> draw_infos;
@@ -745,14 +744,6 @@ main() {
               auto depth = depth_opt.value();
               auto normals = normals_opt.value();
 
-              //   vk::rendering_attachment color_render_attachment = {
-              //       .image_view = albedo.image_view(),
-              //       .layout = vk::image_layout::color_optimal,
-              //       .load = vk::attachment_load::clear,
-              //       .store = vk::attachment_store::store,
-              //       .clear_values = clear_color
-              //   };
-
               std::array<vk::rendering_attachment, 2> color_attachments = {
                   vk::rendering_attachment{
                     .image_view = albedo.image_view(),
@@ -817,8 +808,6 @@ main() {
                       .scene_ubo_addr = p_storage.get_buffer("scene_uniforms")
                                           ->get_device_address(),
                       .model_matrices_addr = objects_table.get_device_address(),
-                      //   .scene_lighting_addr =
-                      //   lighting_uniforms_opt->get_device_address(),
                   };
 
                   if (!main_graphics_pipeline_opt) {
@@ -829,7 +818,6 @@ main() {
                   main_graphics_pipeline.push_constant<push_constant_data>(
                     p_command, push, stage, 0);
 
-                  // 1.) Load
                   const auto& model_opt =
                     model_storages.get(p_entity.name().c_str());
                   if (!model_opt.has_value() or !model_opt->loaded()) {
@@ -946,6 +934,7 @@ main() {
             .color_attachments = std::views::single(color_att),
         };
 
+          // Perform recording the current command buffer
           p_command.begin_rendering(begin_params);
           light_pipeline.bind(p_command);
           auto scene_buf_opt = p_storage.get_buffer("scene_uniforms");
@@ -980,13 +969,6 @@ main() {
               light_pipeline.push_constant<light_push_data>(
                 p_command, push, stage, 0);
           });
-
-          // light_push_data data = {
-          //     .scene_addr = scene_buf.get_device_address(),
-          //     .lighting_addr = light_buf.get_device_address(),
-          // };
-          // light_pipeline.push_constant<light_push_data>(
-          //     p_command, data, stage, 0);
 
           vkCmdDraw(p_command, 3, 1, 0, 0);
           p_command.end_rendering();
@@ -1050,7 +1032,7 @@ main() {
 
           p_command.begin_rendering(begin_params);
 
-          environment.begin(projection, view);
+          environment.begin(scene_data.proj, scene_data.view);
 
           environment.end();
 
@@ -1114,6 +1096,10 @@ main() {
               swapchain_img->pipeline_barriers(
                 p_command, std::views::single(swapchain_dst_barrier));
 
+              // TODO: Should consider having the final output be automated,
+              // this the source image we want to perform the blit operation
+              // will be the latest executed stage just before this pass gets
+              // executed within the topological ordering.
               vk::image_targets target = {
                   .src = { .image = light_image,
                            .layout = static_cast<VkImageLayout>(
