@@ -670,7 +670,7 @@ main() {
 
     environment_map environment(logical_device,
                                 physical_device,
-                                "asset_samples/ferndale_studio_05_4k.hdr",
+                                "asset_samples/monkstown_castle_4k.hdr",
                                 surface_properties.format.format,
                                 depth_format);
 
