@@ -1445,26 +1445,33 @@ main() {
         }
 
         // NOTE: For now disabling, will add back later...
-        // if (is_mouse_pressed(window, mouse_button_middle)) {
-        //     // set_cursor_mode(atlas::cursor_mode::disabled);
-        //     // sensitivity is how fast the cursor rotates
-        //     float mouse_sensitivity = 0.01;
-        //     glm::vec2 cursor_dt = current_cursor_pos - last_cursor_pos;
+        if (is_mouse_pressed(window, mouse_button_middle)) {
+            set_cursor_mode(window, cursor_mode::disabled);
+            // sensitivity is how fast the cursor rotates
+            float mouse_sensitivity = 0.01;
+            glm::vec2 cursor_dt = current_cursor_pos - last_cursor_pos;
 
-        //     yaw -= (cursor_dt.x * mouse_sensitivity);
-        //     pitch -= (cursor_dt.y * mouse_sensitivity);
+            yaw -= (cursor_dt.x * mouse_sensitivity);
+            pitch -= (cursor_dt.y * mouse_sensitivity);
 
-        //     t->set_rotation(glm::vec3(pitch, yaw, 0.0f));
+            t->set_rotation(glm::vec3(pitch, yaw, 0.0f));
+        }
+
+        if (is_mouse_released(window, mouse_button_middle)) {
+            is_first_frame = true;
+            set_cursor_mode(window, cursor_mode::normal);
+        }
+
+        last_cursor_pos = current_cursor_pos;
+
+        // float turn_speed = 0.5f;
+
+        // if (is_key_pressed(window, key_o)) {
+        //     yaw += turn_speed * dt;
         // }
-        float turn_speed = 0.5f;
-
-        // Inside your while loop:
-        if (is_key_pressed(window, key_o)) {
-            yaw += turn_speed * dt;
-        }
-        if (is_key_pressed(window, key_p)) {
-            yaw -= turn_speed * dt;
-        }
+        // if (is_key_pressed(window, key_p)) {
+        //     yaw -= turn_speed * dt;
+        // }
 
         t->set_rotation(glm::vec3(pitch, yaw, 0.0f));
 
