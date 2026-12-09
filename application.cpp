@@ -1038,18 +1038,8 @@ main() {
 
           p_command.end_rendering();
       });
+
     // Final Output Pass
-    /**
-
-    NOTE:
-
-    GBUffer -> Final Output
-
-
-    With Lighting (this is due to an additional dependecy of read ocurring from
-    the lighting pass): GBuffer -> Lighting -> Final Output
-
-    */
     std::array<resource_id, 2> present_reads = { lighting_output_image,
                                                  environment_output_image };
 
