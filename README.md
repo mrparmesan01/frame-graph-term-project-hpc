@@ -65,16 +65,20 @@ conan atlas setup
 
 Run the appropriate Conan commands for your target configuration:
 
+> [!NOTE]
+> `RelWithDebInnfo` builds in release with debug informatino
+> `MinSizeRel` builds with in release for minimum executable size. 
+
 For **Debug**:
 
 ```bash
-conan build . -pr windowsx86_64 -b missing -s build_type=Debug
+conan build . -pr windows_x86_64 -b missing -s build_type=Debug
 ```
 
 For **Release**:
 
 ```bash
-conan build . -pr windowsx86_64 -b missing -s build_type=Release
+conan build . -pr windows_x86_64 -b missing -s build_type=Release
 ```
 
 
