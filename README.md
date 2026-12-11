@@ -2,6 +2,10 @@
 
 Custom Vulkan render/frame graph implementation developed initially for performance analysis in **CSC746 (High-Performance Computing)**.
 
+<p align="center">
+  <img width="775" height="623" alt="Screenshot 2026-12-11 025428" src="https://github.com/user-attachments/assets/459fd075-da31-4ac6-90d5-1fa2ad3b085c" />
+</p>
+
 ## About this Project
 
 Written in modern C++ using C++20 modules with the dependencies managed via **Conan**.
@@ -122,6 +126,9 @@ At a high level, each frame passes through 5 stages:
 5.) Execute commands on the GPU: Submitting recorded commands via GPU queue.
 ```
 
+<img width="1462" height="718" alt="Screenshot 2026-12-11 151641" src="https://github.com/user-attachments/assets/1deedd1f-7f20-48de-a707-178c1f373ad6" />
+
+
 ## Implementation
 
 The implementation uses Vulkan to maintain a single graphics API across development machines on Windows and M-series architectures for Apple MacOS's.
@@ -131,3 +138,9 @@ The implementation uses Vulkan to maintain a single graphics API across developm
 One of the key metrics targeted for hardware profiling include:
 
 * GPU Stalling & Synchronization: Evaluating how Vulkan pipeline barriers constrain execution -- waiting for prior dependencies to complete -- and measuring whether overly conservative or misplaced barriers cause GPU stalls.
+
+## Results
+
+This was my findings with this experiment with comparisons between overlapping and non-overlapping barriers. Pulled data from comparing both runs and analyzing within NSight Graphics to compare the two runtimes.
+
+<img width="1616" height="696" alt="Screenshot 2026-12-11 151429" src="https://github.com/user-attachments/assets/66b87e72-73b7-45ae-b06c-087867e29717" />
