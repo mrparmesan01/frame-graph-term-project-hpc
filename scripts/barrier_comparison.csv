@@ -1,0 +1,5 @@
+metric,unit,non_overlap,overlap,delta_overlap_minus_non_overlap,pct_change_vs_non_overlap,ratio_overlap_to_non_overlap
+VkCommandBuffer (0),ms,0.17,0.22,0.05,29.41,1.294
+vkQueueSubmit (0),ms,0.19,0.23,0.04,21.05,1.211
+Trace Duration (Summary),ms,0.8,0.87,0.07,8.75,1.087
+Pixel Warp Occupancy,%,1.6,2.8,1.2,75.0,1.75
