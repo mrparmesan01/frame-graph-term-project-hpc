@@ -19,11 +19,8 @@ export {
         pipeline_storage(vk::device p_device, vk::physical_device p_physical) : m_device(&p_device), m_physical(&p_physical) {}
 
         template<size_t size_bytes>
-        void emplace_pipeline(const std::string& p_name, std::span<uint32_t> p_color, VkFormat p_suface_format, VkFormat p_depth_stencil, std::span<vk::shader_source> p_sources, const vk::vertex_attribute& p_vertex_attributes, const vk::descriptor_layout& p_layout, std::span<vk::color_blend_attachment_state> p_blend_states) {
-            vk::shader_resource_info shader_info = {
-                .sources = p_sources,
-            };
-            auto [shader_it, inserted] = m_shader_resources.try_emplace(p_name, *m_device, shader_info);
+        void emplace_pipeline(const std::string& p_name, std::span<vk::format> p_color, vk::format p_depth_stencil, std::span<vk::shader_source> p_sources, const vk::vertex_attribute& p_vertex_attributes, const vk::descriptor_layout& p_layout, std::span<vk::color_blend_attachment_state> p_blend_states) {
+            auto [shader_it, inserted] = m_shader_resources.try_emplace(p_name, *m_device, p_sources);
             shader_it->second.vertex_attributes(std::views::single(p_vertex_attributes));
 
             auto [dsec_iter, temp] = m_descriptors_lookup.try_emplace(
@@ -34,7 +31,7 @@ export {
             };
 
             // uint32_t format = static_cast<uint32_t>(surface_properties.format.format);
-            uint32_t format = static_cast<uint32_t>(p_suface_format);
+            // uint32_t format = static_cast<uint32_t>(p_suface_format);
             uint32_t vertex_mask = static_cast<uint32_t>(vk::shader_stage::vertex);
             uint32_t fragment_mask = static_cast<uint32_t>(vk::shader_stage::fragment);
             uint32_t stage_mask = vertex_mask | fragment_mask;
@@ -49,8 +46,8 @@ export {
             vk::pipeline_params pipeline_config = {
                 .use_render_pipeline = true,
                 .color_attachment_formats = p_color,
-                .depth_format = static_cast<uint32_t>(p_depth_stencil),
-                .stencil_format = static_cast<uint32_t>(p_depth_stencil),
+                .depth_format = p_depth_stencil,
+                .stencil_format = p_depth_stencil,
                 .renderpass = nullptr,
                 .shader_modules = shader_it->second.handles(),
                 .vertex_attributes = shader_it->second.vertex_attributes(),

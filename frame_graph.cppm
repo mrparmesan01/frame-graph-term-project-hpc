@@ -132,7 +132,7 @@ export {
           std::span<resource_id> p_writes,
           std::span<const resource_write> p_write_description,
           std::span<const resource_write> p_read_descriptions,
-          const std::function<void(vk::command_buffer, resource_storage&)>&
+          const std::function<void(vk::command_buffer&, resource_storage&)>&
             p_callback) {
             pass_id id = m_current_pass_id++;
             m_name_to_id_table[p_name] = id;
@@ -314,14 +314,14 @@ export {
          * @param p_storage is the resource storage for managing all GPU
          * transient resources.
          */
-        void execute(vk::command_buffer p_command,
+        void execute(vk::command_buffer* p_command,
                      resource_storage& p_storage) {
             for (const auto& pass : m_execution_order) {
 
-                dependencies_synchronization(p_command, p_storage, pass);
+                dependencies_synchronization(*p_command, p_storage, pass);
 
                 if (m_execute_commands.contains(pass.id)) {
-                    m_execute_commands.at(pass.id)(p_command, p_storage);
+                    m_execute_commands.at(pass.id)(*p_command, p_storage);
                 }
             }
         }
@@ -554,7 +554,7 @@ export {
         std::unordered_map<pass_id, resource_barrier> m_barrier_descriptions;
         std::unordered_map<
           pass_id,
-          std::function<void(vk::command_buffer, resource_storage&)>>
+          std::function<void(vk::command_buffer&, resource_storage&)>>
           m_execute_commands;
         std::vector<pass_description> m_passes;
         std::vector<pass_description> m_execution_order;
