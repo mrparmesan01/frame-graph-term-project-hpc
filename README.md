@@ -81,6 +81,28 @@ For **Release**:
 conan build . -pr windows_x86_64 -b missing -s build_type=Release
 ```
 
+## Running `plots.py`
+
+To run the python script for creating the graph. Run the following commands.
+
+Create the python virtualenvironment:
+
+```
+cd scripts
+python3 -m venv venv
+```
+
+Install the script's dependencues using `requirements.txt`:
+
+```
+pip install -r requirements.txt
+```
+
+Run the python script:
+
+```
+python plots.py
+```
 
 ## Case Study
 
