@@ -1,14 +1,12 @@
 # Frame Graph
 
-Custom Vulkan render/frame graph implementation developed initially for performance analysis in **CSC746 (High-Performance Computing)**.
+Custom Vulkan render/frame graph implementation developed for doing a performance analysis in the **CSC746 (High-Performance Computing)** course.
+
+Written in modern C++ using C++20 modules with the dependencies managed via **Conan**.
 
 <p align="center">
   <img width="775" height="623" alt="Screenshot 2026-12-11 025428" src="https://github.com/user-attachments/assets/459fd075-da31-4ac6-90d5-1fa2ad3b085c" />
 </p>
-
-## About this Project
-
-Written in modern C++ using C++20 modules with the dependencies managed via **Conan**.
 
 ## Getting Started
 
