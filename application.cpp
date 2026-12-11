@@ -666,11 +666,12 @@ main() {
 
     scene_ubo scene_data = {};
 
-    environment_map environment(logical_device,
-                                physical_device,
-                                "asset_samples/monkstown_castle_4k.hdr",
-                                static_cast<vk::format>(surface_properties.format.format),
-                                static_cast<vk::format>(depth_format));
+    environment_map environment(
+      logical_device,
+      physical_device,
+      "asset_samples/monkstown_castle_4k.hdr",
+      static_cast<vk::format>(surface_properties.format.format),
+      static_cast<vk::format>(depth_format));
 
     std::vector<VkDrawIndexedIndirectCommand> indirect_commands;
     std::vector<gpu_draw_info> draw_infos;
@@ -680,12 +681,6 @@ main() {
 
     // Setting up point lights
     // TODO: Move this to emplace_pass("lighing_pass", ...);
-
-    uint32_t format = static_cast<uint32_t>(surface_properties.format.format);
-    uint32_t vertex_mask = static_cast<uint32_t>(vk::shader_stage::vertex);
-    uint32_t fragment_mask = static_cast<uint32_t>(vk::shader_stage::fragment);
-    uint32_t stage_mask = vertex_mask | fragment_mask;
-    vk::shader_stage stage = static_cast<vk::shader_stage>(stage_mask);
 
     std::array<resource_id, 3> gbuffer_writes = { gbuffer_albedo,
                                                   gbuffer_normals,
@@ -814,7 +809,10 @@ main() {
                   auto main_graphics_pipeline =
                     main_graphics_pipeline_opt.value();
                   main_graphics_pipeline.push_constant<push_constant_data>(
-                    p_command, push, stage, 0);
+                    p_command,
+                    push,
+                    vk::shader_stage::vertex | vk::shader_stage::fragment,
+                    0);
 
                   const auto& model_opt =
                     model_storages.get(p_entity.name().c_str());
@@ -916,13 +914,13 @@ main() {
           VkClearValue clear_val = { .color = { 0.f, 0.f, 0.f, 1.f } };
 
           std::array<vk::rendering_attachment, 1> color_att = {
-            vk::rendering_attachment{
+              vk::rendering_attachment{
                 .image_view = light_image.image_view(),
                 .layout = vk::image_layout::color_optimal,
                 .load = vk::attachment_load::clear,
                 .store = vk::attachment_store::store,
                 .clear_values = clear_val,
-            },
+              },
           };
 
           vk::rendering_begin_parameters begin_params = {
@@ -967,7 +965,10 @@ main() {
               };
 
               light_pipeline.push_constant<light_push_data>(
-                p_command, push, stage, 0);
+                p_command,
+                push,
+                vk::shader_stage::vertex | vk::shader_stage::fragment,
+                0);
           });
 
           vkCmdDraw(p_command, 3, 1, 0, 0);
@@ -986,7 +987,7 @@ main() {
           .usage = resource_usage::color_attachment_write,
         },
     };
-    
+
     render_graph.emplace_pass(
       "environment_pass",
       {},
@@ -1007,13 +1008,12 @@ main() {
           auto depth = depth_opt.value();
 
           std::array<vk::rendering_attachment, 1> color_render_attachment = {
-            vk::rendering_attachment{
+              vk::rendering_attachment{
                 .image_view = environment_image.image_view(),
                 .layout = vk::image_layout::color_optimal,
                 .load = vk::attachment_load::clear,
                 .store = vk::attachment_store::store,
-                .clear_values = clear_color
-            },
+                .clear_values = clear_color },
           };
 
           vk::rendering_attachment depth_stencil_attachment = {
@@ -1070,7 +1070,7 @@ main() {
               return;
           }
 
-            // auto gbuffer_albedo = p_storage.get_image("GBuffer_albedo");
+          // auto gbuffer_albedo = p_storage.get_image("GBuffer_albedo");
           auto light_image_opt = p_storage.get_image("Lighting_output_image");
           VkFormat swapchain_format = surface_properties.format.format;
 
@@ -1266,9 +1266,9 @@ main() {
 
     std::array<vk::write_image, 1> env_images = {
         vk::write_image{
-            .sampler = environment.sampler(),
-            .view = environment.image_view(),
-            .layout = vk::image_layout::shader_read_only_optimal,
+          .sampler = environment.sampler(),
+          .view = environment.image_view(),
+          .layout = vk::image_layout::shader_read_only_optimal,
         },
     };
 
