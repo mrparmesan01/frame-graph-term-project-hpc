@@ -11,6 +11,56 @@ Written in modern C++ using C++20 modules with the dependencies managed via **Co
 Before building this project, review the [Getting Started guide](https://engine3d-dev.github.io/0.1/getting_started/).
 
 
+## Windows Prerequisites
+
+Installing C++ STL Headers using this installer:
+
+```
+winget install Microsoft.VisualStudio.2022.BuildTools --override "--add Microsoft.VisualStudio.Workload.VCTools --includeRecommended -p --installWhileDownloading"
+```
+
+Installing Choco (if not on your system already):
+
+> [!TIP]
+> Installing `choco` should be in the powershell terminal in admin mode before running the following command.
+
+```
+Set-ExecutionPolicy Bypass -Scope Process -Force; [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.ServicePointManager]::SecurityProtocol -bor 3072; iex ((New-Object System.Net.WebClient).DownloadString('https://community.chocolatey.org/install.ps1'))
+```
+
+Installing `git`, `python` with Choco
+
+> [!TIP]
+> After using `choco`, reopen the terminal again. When Choco prompts you to run all installations select the operation `enter all` to install successfully. 
+
+
+```
+choco install git python
+```
+
+Installing Conan
+
+```
+pip install conan
+```
+
+## Conan Setup
+
+This section goes over how to setup Conan. This assumes you have done the previous steps to ensure Conan gets installed onto your system.
+
+To setup the development environment and allow you to pull in dependencies used by this project.
+
+Run the following command:
+
+> [!NOTE]
+> `atlas` is a custom command that is used by this project and another open-source project to automate setting up the development environment.
+
+```
+conan config install https://github.com/engine3d-dev/conan-config.git
+conan atlas setup
+```
+
+
 ## Build Instructions
 
 Run the appropriate Conan commands for your target configuration:
