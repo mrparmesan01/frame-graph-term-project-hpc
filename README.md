@@ -10,7 +10,7 @@ Written in modern C++ using C++20 modules with the dependencies managed via **Co
 
 ## Getting Started
 
-Before building this project, review the [Getting Started guide](https://engine3d-dev.github.io/0.1/getting_started/).
+Before building this project, review the instructions to set this project up on Windows.
 
 
 ## Windows Prerequisites
