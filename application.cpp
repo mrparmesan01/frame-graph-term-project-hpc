@@ -1532,18 +1532,14 @@ main() {
         scene_optional->transfer<scene_ubo>(std::views::single(scene_data));
 
         // Perform Late Update Operation (ignore)
-        // current.bind_descriptors(
-        //   main_graphics_pipeline_opt->layout(),
-        //   VK_PIPELINE_BIND_POINT_GRAPHICS,
-        //   std::views::single(static_cast<VkDescriptorSet>(set1)));
         pipeline_resource_storage.bind(current, "mesh");
         render_graph.execute(&current, storage);
 
         current.end();
 
         // Submitting and then presenting to the screen
-        std::array<const VkCommandBuffer, 1> commands = { current };
-        presentation_queue.submit_async(commands);
+        // std::array<const VkCommandBuffer, 1> commands = { current };
+        presentation_queue.submit_async(std::views::single(static_cast<VkCommandBuffer>(current)));
         presentation_queue.present_frame(current_frame);
     }
 
