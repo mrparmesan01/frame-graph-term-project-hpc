@@ -1477,15 +1477,6 @@ main() {
 
         last_cursor_pos = current_cursor_pos;
 
-        // float turn_speed = 0.5f;
-
-        // if (is_key_pressed(window, key_o)) {
-        //     yaw += turn_speed * dt;
-        // }
-        // if (is_key_pressed(window, key_p)) {
-        //     yaw -= turn_speed * dt;
-        // }
-
         t->set_rotation(glm::vec3(pitch, yaw, 0.0f));
 
         query_editor_camera.each(
