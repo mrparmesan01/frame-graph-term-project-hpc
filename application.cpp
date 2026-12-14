@@ -1269,14 +1269,10 @@ main() {
             // Only add the material if the materials does not exceed maximum
             // materials capacity.
             if (material_index < max_materials) {
-                // materials[material_index] = mat;
                 materials.push_back(mat);
                 materials_table_lookup.emplace(p_entity.name().c_str(),
                                                material_index);
                 material_index++;
-                // std::println("(ADD) Entity: {}, Index = {}",
-                // p_entity.name().c_str(),
-                // materials_table_lookup[p_entity.name().c_str()]);
             }
         }
     });
