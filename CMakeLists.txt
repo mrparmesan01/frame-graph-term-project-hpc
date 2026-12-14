@@ -12,12 +12,14 @@ build_application(
     glm
     stb
     tinyobjloader
+     fastgltf
     flecs
 
     LINK_PACKAGES
     stb::stb
     vulkan-cpp
     tinyobjloader
+    fastgltf::fastgltf
     flecs::flecs_static
     Vulkan::Vulkan
 )
@@ -32,6 +34,7 @@ target_sources(${PROJECT_NAME} PUBLIC
     vertex.cppm
     image.cppm
     obj_model.cppm
+    gltf_importer.cppm
     types.cppm
     uniform_types.cppm
     frame_graph.cppm

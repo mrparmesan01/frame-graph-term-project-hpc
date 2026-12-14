@@ -20,6 +20,7 @@ class Demo(ConanFile):
         self.requires("glm/1.0.1")
         self.requires("stb/cci.20230920")
         self.requires("tinyobjloader/2.0.0-rc10")
+        self.requires("fastgltf/0.9.0")
         self.requires("vulkan-cpp/6.3")
         self.requires("flecs/4.0.4")
 
