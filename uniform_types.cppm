@@ -21,14 +21,30 @@ export {
         glm::mat4 proj;
     };
 
-    // TEMP DEF: Will remove to add lighting eventually
     struct push_constant_data {
-        uint32_t diffuse_index = 0;
-        uint32_t specular_index = 0;
-        uint32_t matrix_index = 0;
         uint64_t scene_ubo_addr = 0;
         uint64_t model_matrices_addr = 0;
-        // uint64_t scene_lighting_addr = 0;
+        uint64_t material_addr = 0;
+        uint32_t material_index = 0;
+        uint32_t matrix_index = 0;
+    };
+
+    struct material {
+        uint32_t diffuse_index = 0;
+        uint32_t specular_index = 0;
+    };
+
+    struct material_table {
+        std::vector<material> materials;
+
+        material_table(uint64_t p_initial_capacity=10'000) {
+            materials.reserve(p_initial_capacity);
+        }
+
+        void reserve(uint64_t p_capacity) {
+            materials.reserve(p_capacity);
+        }
+
     };
 
     struct light_push_data {
@@ -55,16 +71,6 @@ export {
         uint32_t diffuse_idx = 0;
         uint32_t specular_idx = 0;
         uint32_t normals_idx = 0;
-    };
-
-    // TODO: Will use this
-    struct push_const_data {
-        uint64_t scene_address = 0;
-        uint64_t model_mat_arr_addr = 0;
-        uint64_t model_idx = 0;
-        uint64_t diffuse_idx = 0;
-        uint64_t specular_idx = 0;
-        uint64_t point_light_arr_addr = 0;
     };
 
     // scene object ubo

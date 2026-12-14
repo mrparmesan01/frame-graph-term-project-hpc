@@ -12,9 +12,7 @@ layout(location = 3) in vec3 inNormals;
 layout(location = 0) out vec3 fragColor;
 layout(location = 1) out vec2 fragTexCoords;
 layout(location = 2) out vec3 fragNormals;
-layout(location = 3) out flat int fragDiffuseIndex;
-layout(location = 4) out flat int fragSpecularIndex;
-layout(location = 5) out vec3 FragPos;
+layout(location = 3) out vec3 FragPos;
 
 layout(buffer_reference, std140) buffer readonly UniformBufferObject {
     mat4 model;
@@ -32,12 +30,21 @@ layout(buffer_reference, scalar) buffer ObjectsTable {
     mat4 models[];
 };
 
-layout(push_constant) uniform Constants {
+struct Material {
     int diffuse_idx;
     int specular_idx;
-    int model_matrix_id;
+};
+
+layout(buffer_reference, scalar) buffer MaterialsTable {
+    Material materials[];
+};
+
+layout(push_constant) uniform Constants {
     SceneUniforms scene_ubo_address;
     ObjectsTable models_addr;
+    MaterialsTable material_addr;
+    int material_index;
+    int model_matrix_id;
 } push_const;
 
 void main() {
@@ -49,9 +56,6 @@ void main() {
     gl_Position = scene_ubo.proj * scene_ubo.view * world_position;
     fragColor = inColor;
     fragTexCoords = inTexCoords;
-    // fragNormals = inNormals;
     fragNormals = normalize(mat3(transpose(inverse(model_mat))) * inNormals);
-    fragDiffuseIndex = push_const.diffuse_idx;
-    fragSpecularIndex = push_const.specular_idx;
     FragPos = world_position.xyz;
 }

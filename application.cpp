@@ -15,6 +15,7 @@
 #include <ranges>
 #include <expected>
 #include <flecs.h>
+#include <unordered_map>
 
 import vk;
 import vk_utilities;
@@ -413,7 +414,7 @@ main() {
         .slot = 0,
         .max_sets = 1,
         .entries = lighting_desc_entries,
-        .descriptor_counts = std::views::single(1u),
+        .descriptor_counts = std::views::single(100u),
     };
 
     // Lighting pipeline is used by the lighting pass specifically
@@ -545,6 +546,16 @@ main() {
           vk::memory_property::host_coherent_bit,
         vk::buffer_usage::indirect_buffer_bit);
 
+    // Materials BDA
+    constexpr size_t max_materials = 10'000;
+    resource_id materials_buffer =
+      storage.add_buffer<sizeof(material) * max_materials>(
+        "MaterialsTable",
+        vk::memory_property::host_visible_bit |
+          vk::memory_property::host_coherent_bit,
+        vk::buffer_usage::uniform_buffer_bit |
+          vk::buffer_usage::shader_device_address_bit);
+
     // Buffer that represents the stored metadata per draw batch (or mesh)
     resource_id draw_metadata_buffer =
       storage.add_buffer<sizeof(gpu_draw_info) * max_draws>(
@@ -652,7 +663,10 @@ main() {
       registry.query_builder<mesh_source, transform>().build();
 
     std::vector<vk::texture> gpu_textures;
-    std::unordered_map<std::string_view, gpu_material> material_table;
+    std::unordered_map<std::string_view, uint32_t> materials_table_lookup;
+    std::vector<material> materials;
+    materials.reserve(10'000);
+
     uint32_t texture_slot = 1; // 0 = white texture
 
     vk::image_extent extent = { .width = 1, .height = 1 };
@@ -784,24 +798,43 @@ main() {
 
               std::optional<vk::dyn::buffer> objects_table_opt =
                 p_storage.get_buffer("ObjectsTable");
+
+              auto materials_buffer_opt =
+                p_storage.get_buffer("MaterialsTable");
+              auto materials_buffer = materials_buffer_opt.value();
               auto objects_table = objects_table_opt.value();
               objects_table.transfer<glm::mat4>(
                 model_storages.model_matrices());
+
+              if (!materials.empty()) {
+                  auto materials_buffer_opt =
+                    storage.get_buffer("MaterialsTable");
+                  if (materials_buffer_opt) {
+                      auto materials_buffer = materials_buffer_opt.value();
+                      materials_buffer.transfer<material>(materials);
+                  }
+              }
 
               std::optional<vk::dyn::buffer> lighting_uniforms_opt =
                 p_storage.get_buffer("scene_point_lights");
               all_meshes.each([&](flecs::entity p_entity) {
                   push_constant_data push = {
-                      .diffuse_index =
-                        material_table[p_entity.name().c_str()].diffuse_idx,
-                      .specular_index =
-                        material_table[p_entity.name().c_str()].specular_idx,
-                      .matrix_index =
-                        model_storages.get_index(p_entity.name().c_str()),
                       .scene_ubo_addr = p_storage.get_buffer("scene_uniforms")
                                           ->get_device_address(),
                       .model_matrices_addr = objects_table.get_device_address(),
+                      .material_addr = materials_buffer.get_device_address(),
+                      .material_index =
+                        materials_table_lookup[p_entity.name().c_str()],
+                      .matrix_index =
+                        model_storages.get_index(p_entity.name().c_str()),
                   };
+
+                  //   std::println("Entity: {}, Diffuse Index = {}",
+                  //   p_entity.name().c_str(),
+                  //   materials[materials_table_lookup[p_entity.name().c_str()]].diffuse_index);
+                  //   std::println("Entity: {}, Specular Index = {}",
+                  //   p_entity.name().c_str(),
+                  //   materials[materials_table_lookup[p_entity.name().c_str()]].specular_index);
 
                   if (!main_graphics_pipeline_opt) {
                       return;
@@ -953,10 +986,10 @@ main() {
               const transform* t = p_entity.get<transform>();
               const mesh_source* src = p_entity.get<mesh_source>();
               light_push_data push = {
-                  .diffuse_index =
-                    material_table[p_entity.name().c_str()].diffuse_idx,
-                  .specular_index =
-                    material_table[p_entity.name().c_str()].specular_idx,
+                  //   .diffuse_index =
+                  //     material_table[p_entity.name().c_str()].diffuse_idx,
+                  //   .specular_index =
+                  //     material_table[p_entity.name().c_str()].specular_idx,
                   .matrix_index =
                     model_storages.get_index(p_entity.name().c_str()),
                   .matrices_addr = objects_table.get_device_address(),
@@ -1190,6 +1223,8 @@ main() {
     auto start_time = std::chrono::high_resolution_clock::now();
     float delta_time = 0.f;
 
+    uint32_t material_index = 0;
+
     // Loading 3D meshes
     all_meshes.each([&](flecs::entity p_entity) {
         const transform* t = p_entity.get<transform>();
@@ -1217,21 +1252,32 @@ main() {
               stb_image(src->specular_path, config_texture);
 
             // Loading Diffuse Texture
-            gpu_material material = {};
+            material mat = {};
             if (!src->diffuse_path.empty()) {
-                material.diffuse_idx = texture_slot++;
+                mat.diffuse_index = texture_slot++;
                 gpu_textures.emplace_back(
                   logical_device, &diffuse_img, config_texture);
             }
 
             // Loading Specular Texture
             if (!src->specular_path.empty()) {
-                material.specular_idx = texture_slot++;
+                mat.specular_index = texture_slot++;
                 gpu_textures.emplace_back(
                   logical_device, &specular_img, config_texture);
             }
 
-            material_table.emplace(p_entity.name().c_str(), material);
+            // Only add the material if the materials does not exceed maximum
+            // materials capacity.
+            if (material_index < max_materials) {
+                // materials[material_index] = mat;
+                materials.push_back(mat);
+                materials_table_lookup.emplace(p_entity.name().c_str(),
+                                               material_index);
+                material_index++;
+                // std::println("(ADD) Entity: {}, Index = {}",
+                // p_entity.name().c_str(),
+                // materials_table_lookup[p_entity.name().c_str()]);
+            }
         }
     });
 
@@ -1341,7 +1387,8 @@ main() {
         }
 
         uint32_t matrix_idx = model_storages.get_index(name);
-        const auto& mat = material_table[name];
+        const auto& mat_idx = materials_table_lookup[name];
+        const auto& mat = materials[mat_idx];
 
         indirect_commands.push_back(VkDrawIndexedIndirectCommand{
           .indexCount = model_storages.indices_size(name),
@@ -1353,8 +1400,8 @@ main() {
 
         draw_infos.push_back(gpu_draw_info{
           .model_matrix_index = matrix_idx,
-          .diffuse_idx = mat.diffuse_idx,
-          .specular_idx = mat.specular_idx,
+          .diffuse_idx = mat.diffuse_index,
+          .specular_idx = mat.specular_index,
         });
     });
 
@@ -1530,7 +1577,8 @@ main() {
 
         // Submitting and then presenting to the screen
         // std::array<const VkCommandBuffer, 1> commands = { current };
-        presentation_queue.submit_async(std::views::single(static_cast<VkCommandBuffer>(current)));
+        presentation_queue.submit_async(
+          std::views::single(static_cast<VkCommandBuffer>(current)));
         presentation_queue.present_frame(current_frame);
     }
 

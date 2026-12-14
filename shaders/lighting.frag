@@ -56,7 +56,6 @@ layout(push_constant) uniform Constants {
     ObjectsTable models_addr;
     SceneUniforms scene_addr;
     PointLightsUniforms lighting_addr;
-    // Material materials_addr;
 }
 push_const;
 
