@@ -32,12 +32,12 @@ export {
     };
 
     struct light_push_data {
-        uint32_t diffuse_index=0;
-        uint32_t specular_index=0;
+        uint32_t diffuse_index = 0;
+        uint32_t specular_index = 0;
         uint32_t matrix_index;
-        uint64_t matrices_addr=0;
-        uint64_t scene_addr=0;
-        uint64_t lighting_addr=0;
+        uint64_t matrices_addr = 0;
+        uint64_t scene_addr = 0;
+        uint64_t lighting_addr = 0;
     };
 
     struct scene_ubo {
@@ -54,8 +54,8 @@ export {
     struct gpu_material {
         uint32_t diffuse_idx = 0;
         uint32_t specular_idx = 0;
+        uint32_t normals_idx = 0;
     };
-
 
     // TODO: Will use this
     struct push_const_data {
@@ -79,7 +79,7 @@ export {
             quaternion = from_quat(rotation);
         }
     };
-    
+
     // Uniforms for point lights
     struct point_light_ubo {
         glm::vec4 position; // provided by transform struct btw
@@ -89,9 +89,9 @@ export {
         float linear = 1.f;
         float quadratic = 1.f;
 
-        glm::vec4 ambient{1.f};
-        glm::vec4 diffuse{1.f};
-        glm::vec4 specular{1.f};
+        glm::vec4 ambient{ 1.f };
+        glm::vec4 diffuse{ 1.f };
+        glm::vec4 specular{ 1.f };
     };
 
     struct scene_lighting {
@@ -99,36 +99,33 @@ export {
         alignas(16) std::array<point_light_ubo, 1000> point_lights{};
     };
 
-
     // Scene/Camera Components
 
     struct mesh_source {
-        std::string model_path="";
-        std::string diffuse_path="";
-        std::string specular_path="";
-        bool flip=false;
+        std::string model_path = "";
+        std::string diffuse_path = "";
+        std::string specular_path = "";
+        bool flip = false;
     };
 
     struct perspective_camera {
-        glm::vec2 plane{0.f};
-        bool is_active=false;
+        glm::vec2 plane{ 0.f };
+        bool is_active = false;
         float field_of_view = glm::radians(45.f);
     };
-
 
     struct editor {};
 
     struct projection_view {
-        glm::mat4 projection{1.f};
-        glm::mat4 view{1.f};
+        glm::mat4 projection{ 1.f };
+        glm::mat4 view{ 1.f };
     };
-
 
     // Drawing metadata for batch rendering
     struct gpu_draw_info {
-        uint32_t model_matrix_index=0;
-        uint32_t diffuse_idx=0;
-        uint32_t specular_idx=0;
+        uint32_t model_matrix_index = 0;
+        uint32_t diffuse_idx = 0;
+        uint32_t specular_idx = 0;
         uint32_t pad = 0;
     };
 };

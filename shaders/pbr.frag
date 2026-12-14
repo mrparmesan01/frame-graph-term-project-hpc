@@ -16,9 +16,12 @@ layout(set = 0, binding = 1) uniform sampler2D textures[];
 
 void main() {
     int diff_idx = max(fragDiffuseIdx, 0);
-    vec4 diffuse_texture = texture(textures[nonuniformEXT(diff_idx)], fragTexCoords);
+    int spec_idx = max(fragSpecularIdx, 0);
 
-    outAlbedo = vec4(fragColor.rgb * diffuse_texture.rgb, 1.0);
+    vec4 diffuse_texture = texture(textures[nonuniformEXT(diff_idx)], fragTexCoords);
+    vec4 specular_texture = texture(textures[nonuniformEXT(spec_idx)], fragTexCoords);
+
+    outAlbedo = vec4(fragColor.rgb * diffuse_texture.rgb * specular_texture.rgb, 1.0);
 
     vec3 n = normalize(fragNormals);
     outNormal = vec4(n * 0.5 + 0.5, 1.0);
