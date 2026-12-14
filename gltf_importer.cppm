@@ -197,6 +197,12 @@ export {
             return m_successfully_loaded;
         }
 
+        [[nodiscard]] std::span<const uint32_t> indices() const { return m_indices; }
+
+        [[nodiscard]] std::span<const vk::vertex_input> vertices() const { return m_vertices; }
+
+        [[nodiscard]] bool load() const { return m_successfully_loaded; }
+
     private:
         bool m_flip = false;
         bool m_successfully_loaded = false;
