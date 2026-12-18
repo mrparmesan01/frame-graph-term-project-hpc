@@ -34,6 +34,8 @@ layout(buffer_reference, scalar) buffer ObjectsTable {
 struct Material {
     int diffuse_idx;
     int specular_idx;
+    // int normal_index;
+    // int roughness_index;
 };
 
 layout(buffer_reference, scalar) buffer MaterialsTable {
@@ -52,10 +54,16 @@ void main() {
     Material material = push_const.material_addr.materials[push_const.material_index];
     int diff_idx = material.diffuse_idx;
     int spec_idx = material.specular_idx;
+    // int norm_idx = material.normal_index;
+    // int rough_idx = material.roughness_index;
+
     vec4 diffuse_texture = texture(textures[nonuniformEXT(diff_idx)], fragTexCoords);
     vec4 specular_texture = texture(textures[nonuniformEXT(spec_idx)], fragTexCoords);
+    // vec4 normal_texture = texture(textures[nonuniformEXT(norm_idx)], fragTexCoords);
+    // vec4 roughness_texture = texture(textures[nonuniformEXT(rough_idx)], fragTexCoords);
 
-    outAlbedo = vec4(fragColor.rgb * diffuse_texture.rgb * specular_texture.rgb, 1.0);
+    vec3 texture_output = diffuse_texture.rgb * specular_texture.rgb;
+    outAlbedo = vec4(fragColor.rgb * texture_output, 1.0);
 
     vec3 n = normalize(fragNormals);
     outNormal = vec4(n * 0.5 + 0.5, 1.0);

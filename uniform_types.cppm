@@ -32,6 +32,8 @@ export {
     struct material {
         uint32_t diffuse_index = 0;
         uint32_t specular_index = 0;
+        // uint32_t normal_index = 0;
+        // uint32_t roughness_index = 0;
     };
 
     struct material_table {
@@ -109,8 +111,11 @@ export {
 
     struct mesh_source {
         std::string model_path = "";
+        std::string albedo_path = "";
         std::string diffuse_path = "";
         std::string specular_path = "";
+        std::string normal_path = "";
+        std::string roughness_path = "";
         bool flip = false;
     };
 

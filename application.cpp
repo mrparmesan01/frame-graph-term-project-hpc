@@ -511,6 +511,20 @@ main() {
         vk::image_usage::transfer_src_bit,
       vk::image_layout::undefined);
 
+    // Vertex and Index megabuffers
+    constexpr uint64_t max_vertices_bytes = sizeof(vk::vertex_input) * 500'000;
+    constexpr uint64_t max_indices_bytes = sizeof(uint32_t) * 1'500'000;
+
+    resource_id vertex_megabuffer = storage.add_buffer<max_vertices_bytes>(
+      "MegaVertexBuffers",
+      vk::memory_property::device_local_bit,
+      vk::buffer_usage::vertex_buffer_bit | vk::buffer_usage::transfer_dst_bit);
+
+    resource_id index_megabuffer = storage.add_buffer<max_indices_bytes>(
+      "MegaIndexBuffers",
+      vk::memory_property::device_local_bit,
+      vk::buffer_usage::index_buffer_bit | vk::buffer_usage::transfer_dst_bit);
+
     // Handle Scene Uniforms
     resource_id scene_uniforms = storage.add_buffer<scene_ubo>(
       "scene_uniforms",
@@ -557,12 +571,12 @@ main() {
           vk::buffer_usage::shader_device_address_bit);
 
     // Buffer that represents the stored metadata per draw batch (or mesh)
-    resource_id draw_metadata_buffer =
-      storage.add_buffer<sizeof(gpu_draw_info) * max_draws>(
-        "DrawInfos",
-        vk::memory_property::host_visible_bit |
-          vk::memory_property::host_coherent_bit,
-        vk::buffer_usage::storage_buffer_bit);
+    // resource_id draw_metadata_buffer =
+    //   storage.add_buffer<sizeof(gpu_draw_info) * max_draws>(
+    //     "DrawInfos",
+    //     vk::memory_property::host_visible_bit |
+    //       vk::memory_property::host_coherent_bit,
+    //     vk::buffer_usage::storage_buffer_bit);
 
     // Setting up Scene Uniforms
     flecs::world registry;
@@ -638,6 +652,8 @@ main() {
       .model_path = "asset_samples/backpack/backpack.obj",
       .diffuse_path = "asset_samples/backpack/diffuse.jpg",
       .specular_path = "asset_samples/backpack/specular.jpg",
+      // .normal_path = "asset_samples/backpack/normal.png",
+      // .roughness_path = "asset_samples/backpack/roughness.png",
       .flip = false,
     });
 
@@ -688,7 +704,7 @@ main() {
       static_cast<vk::format>(depth_format));
 
     std::vector<VkDrawIndexedIndirectCommand> indirect_commands;
-    std::vector<gpu_draw_info> draw_infos;
+    // std::vector<gpu_draw_info> draw_infos;
 
     glm::mat4 projection = glm::mat4(1.f);
     glm::mat4 view = glm::mat4(1.f);
@@ -1251,6 +1267,11 @@ main() {
             stb_image specular_img =
               stb_image(src->specular_path, config_texture);
 
+            stb_image normal_img = stb_image(src->normal_path, config_texture);
+
+            stb_image roughness_img =
+              stb_image(src->roughness_path, config_texture);
+
             // Loading Diffuse Texture
             material mat = {};
             if (!src->diffuse_path.empty()) {
@@ -1265,6 +1286,18 @@ main() {
                 gpu_textures.emplace_back(
                   logical_device, &specular_img, config_texture);
             }
+
+            // if (!src->normal_path.empty()) {
+            //     mat.normal_index = texture_slot++;
+            //     gpu_textures.emplace_back(
+            //       logical_device, &specular_img, config_texture);
+            // }
+
+            // if (!src->roughness_path.empty()) {
+            //     mat.roughness_index = texture_slot++;
+            //     gpu_textures.emplace_back(
+            //       logical_device, &specular_img, config_texture);
+            // }
 
             // Only add the material if the materials does not exceed maximum
             // materials capacity.
@@ -1300,12 +1333,6 @@ main() {
         gpu_write_desc_images.emplace_back(write_texture_image);
     }
 
-    // vk::write_image environment_image = {
-    //     .sampler = environment.sampler(),
-    //     .view = environment.image_view(),
-    //     .layout = vk::image_layout::shader_read_only_optimal,
-    // };
-
     std::array<vk::write_image, 1> env_images = {
         vk::write_image{
           .sampler = environment.sampler(),
@@ -1321,7 +1348,6 @@ main() {
         },
         vk::write_image_descriptor{
           .dst_binding = 2,
-          // .sample_images = std::views::single(environment_image),
           .sample_images = env_images,
         },
     };
@@ -1394,11 +1420,11 @@ main() {
           .firstInstance = matrix_idx,
         });
 
-        draw_infos.push_back(gpu_draw_info{
-          .model_matrix_index = matrix_idx,
-          .diffuse_idx = mat.diffuse_index,
-          .specular_idx = mat.specular_index,
-        });
+        // draw_infos.push_back(gpu_draw_info{
+        //   .model_matrix_index = matrix_idx,
+        //   .diffuse_idx = mat.diffuse_index,
+        //   .specular_idx = mat.specular_index,
+        // });
     });
 
     if (!indirect_commands.empty()) {
@@ -1410,6 +1436,7 @@ main() {
         }
     }
 
+    /*
     if (!draw_infos.empty()) {
         auto draw_infos_buf_opt = storage.get_buffer("DrawInfos");
         if (draw_infos_buf_opt.has_value()) {
@@ -1417,6 +1444,7 @@ main() {
             draw_infos_buf.transfer<gpu_draw_info>(draw_infos);
         }
     }
+    */
 
     bool is_first_frame = true;
     glm::vec2 last_cursor_pos = glm::vec2(0.f);

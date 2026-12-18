@@ -33,6 +33,8 @@ layout(buffer_reference, scalar) buffer ObjectsTable {
 struct Material {
     int diffuse_idx;
     int specular_idx;
+    // int normal_index;
+    // int roughness_index;
 };
 
 layout(buffer_reference, scalar) buffer MaterialsTable {
